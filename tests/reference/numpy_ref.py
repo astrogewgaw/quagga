@@ -191,3 +191,178 @@ def seek_gaussian_filter(x, mask, kernel_n, kernel_m, sigma_n, sigma_m):
             f2[:, j] = np.where(mask[:, j], 0.0, num / den)
     f2[mask] = xf[mask]
     return f2
+
+
+# ------------------------------------------------------------------ Phase 2
+def masked_mean(x, mask, axis):
+    xf = np.where(valid_mask(x, mask), x.astype(np.float64), np.nan)
+    import warnings
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        return np.nanmean(xf, axis=axis)
+
+
+def to_int(y, dtype):
+    info = np.iinfo(dtype)
+    return np.clip(np.rint(np.nan_to_num(y)), info.min, info.max).astype(dtype)
+
+
+def zero_dm_mean(x, mask=None):
+    """jess zero_dm: x - row mean + column mean (flagged samples unchanged)."""
+    z = masked_mean(x, mask, 1)
+    bp = np.nan_to_num(masked_mean(x, mask, 0))
+    y = x.astype(np.float64) - z[:, None] + bp[None, :]
+    if mask is not None:
+        y = np.where(mask, x, y)
+    return y
+
+
+def regress(x, r, mask=None):
+    """Per-channel least squares x[:, j] ~ slope * r + intercept."""
+    v = valid_mask(x, mask) & ~np.isnan(r)[:, None]
+    xf = np.where(v, x.astype(np.float64), 0.0)
+    rr = np.where(v, r[:, None], 0.0)
+    n = v.sum(0)
+    sr, srr, sx, sxr = rr.sum(0), (rr**2).sum(0), xf.sum(0), (xf * rr).sum(0)
+    den = n * srr - sr**2
+    with np.errstate(all="ignore"):
+        slope = np.where((n >= 2) & (den > 0), (n * sxr - sx * sr) / den, 0.0)
+        icpt = np.where((n >= 2) & (den > 0), (sx - slope * sr) / n, 0.0)
+    return slope, icpt
+
+
+def zero_dm_regress(x, mask=None):
+    z = masked_mean(x, mask, 1)
+    slope, _ = regress(x, z, mask)
+    y = x.astype(np.float64) - slope[None, :] * (z - z.mean())[:, None]
+    if mask is not None:
+        y = np.where(mask, x, y)
+    return y
+
+
+def nanmedian(a, axis):
+    import warnings
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        return np.nanmedian(a, axis=axis)
+
+
+def flatten(x, flatten_to, kernel_size, method="median", mask=None):
+    """jess flattner_median / flattner_mix (kernel_size 0 or 1 only)."""
+    xf = np.where(valid_mask(x, mask), x.astype(np.float64), np.nan)
+    ts = nanmedian(xf, 1) - flatten_to
+    d = x.astype(np.float64) - ts[:, None]
+    dm = np.where(valid_mask(x, mask), d, np.nan)
+    spec = nanmedian(dm, 0) if method == "median" else np.nanmean(dm, 0)
+    return d - (spec - flatten_to)[None, :], ts
+
+
+def patch_flat(x, mask=None):
+    """Rows whose valid values are all equal (or none valid), +-1 neighbour."""
+    v = valid_mask(x, mask)
+    xf = x.astype(np.float64)
+    lo = np.where(v, xf, np.inf).min(1)
+    hi = np.where(v, xf, -np.inf).max(1)
+    flat = ~v.any(1) | (lo == hi)
+    out = flat.copy()
+    out[1:] |= flat[:-1]
+    out[:-1] |= flat[1:]
+    return out
+
+
+def iqr_bounds(v, k):
+    v = np.where(np.isnan(v), np.inf, np.asarray(v, np.float64))
+    s = np.sort(v)
+    n = s.size
+    q1, q3 = s[n // 4], s[n - 1 - n // 4]
+    return q1 - k * (q3 - q1), q3 + k * (q3 - q1)
+
+
+def skf_flags(x, k):
+    n, mean, var, skew, kurt, lag1 = moments(x, None, 0)
+    bad = ~(var > 0)
+    if k >= 0:
+        for v in (skew, kurt, lag1):
+            lo, hi = iqr_bounds(v, k)
+            bad |= ~((v >= lo) & (v <= hi))
+    return bad, mean, var
+
+
+def shrink_running_median(s, w):
+    n = len(s)
+    h = w // 2
+    return np.array([np.median(s[max(0, i - h): min(n, i + (w - 1 - h) + 1)]) for i in range(n)])
+
+
+def baseline_filter(x, width, tsamp):
+    xf = x.astype(np.float64)
+    w = int(width / tsamp)
+    if w < 3:
+        return xf
+    z = xf.mean(1)
+    s = shrink_running_median(z.astype(np.float32).astype(np.float64), w)
+    slope, icpt = regress(xf, s)
+    return xf - slope[None, :] * s[:, None] - icpt[None, :]
+
+
+def subband_mad(x, limits, mask=None):
+    v = valid_mask(x, mask)
+    xf = x.astype(np.float64)
+    nr = x.shape[0]
+    ns = len(limits) - 1
+    mad_, med = np.full((nr, ns), np.nan), np.full((nr, ns), np.nan)
+    for i in range(nr):
+        for s in range(ns):
+            a, b = limits[s], limits[s + 1]
+            lane = xf[i, a:b][v[i, a:b]]
+            if lane.size:
+                med[i, s] = np.median(lane)
+                mad_[i, s] = np.median(np.abs(lane - med[i, s])) * 1.482602218505602
+    return mad_, med
+
+
+def savgol_interp(x, window, polyorder, axis):
+    """scipy.signal.savgol_filter(mode='interp') for odd windows, via polyfit."""
+    xf = np.moveaxis(x.astype(np.float64), axis, 0)
+    n = xf.shape[0]
+    h = window // 2
+    c = savgol_coeffs(window, polyorder)
+    out = np.empty_like(xf)
+    for i in range(h, n - h):
+        out[i] = c @ xf[i - h: i + h + 1]
+    t = np.arange(window)
+    for rows, sl in ((range(0, h), slice(0, window)), (range(n - h, n), slice(n - window, n))):
+        seg = xf[sl]
+        coef = np.polynomial.polynomial.polyfit(t, seg, polyorder)
+        for i in rows:
+            out[i] = np.polynomial.polynomial.polyval(i - sl.start, coef)
+    return np.moveaxis(out, 0, axis)
+
+
+def iqrm_mask(x, radius, threshold):
+    """IQRM (Morello et al. 2022), after iqrm.iqrm_mask (V. Morello, MIT)."""
+    x = np.asarray(x, dtype=np.float64)
+    n = len(x)
+    lags, lag = [], 1
+    while lag <= radius:
+        lags += [lag, -lag]
+        lag = max(int(1.5 * lag), lag + 1)
+    edges = set()
+    for lag in lags:
+        j = np.clip(np.arange(n) - lag, 0, n - 1)
+        d = x - x[j]
+        q1, med, q3 = np.nanpercentile(d, [25, 50, 75])
+        with np.errstate(invalid="ignore"):
+            hit = (d - med) > threshold * (q3 - q1) / 1.349
+        edges |= set(zip(j[hit].tolist(), np.flatnonzero(hit).tolist()))
+    cast, rec = {}, {}
+    for a, b in edges:
+        cast[a] = cast.get(a, 0) + 1
+        rec[b] = rec.get(b, 0) + 1
+    mask = np.isnan(x)
+    for a, b in edges:
+        if cast[a] < rec[b]:
+            mask[b] = True
+    return mask
