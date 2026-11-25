@@ -12,20 +12,23 @@ namespace quagga {
   // Correlation weights c[0..window) such that sum_k c[k] x[i - h + k] is the
   // value at offset 0 (deriv = 0) or the deriv-th derivative (times deriv! /
   // delta^deriv) of the least-squares polynomial of degree `polyorder` fitted
-  // to the window, h = window / 2. Equivalent to
-  // scipy.signal.savgol_coeffs(window, polyorder, deriv, delta, pos=window/2,
-  // use="dot") (for even windows scipy's default pos is the half-sample centre).
+  // to the window, evaluated at window offset h = pos (default window / 2).
+  // Equivalent to scipy.signal.savgol_coeffs(window, polyorder, deriv, delta,
+  // pos=h, use="dot") (for even windows scipy's default pos is the half-sample
+  // centre).
   inline std::vector<double> savgol_coeffs(index_t window, int polyorder, int deriv = 0,
-                                           double delta = 1.0) {
+                                           double delta = 1.0, index_t pos = -1) {
     if (window < 1) throw std::invalid_argument("window must be >= 1");
     if (polyorder < 0 || polyorder >= window)
       throw std::invalid_argument("polyorder must be in [0, window)");
     if (deriv < 0) throw std::invalid_argument("deriv must be >= 0");
+    if (pos < 0) pos = window / 2;
+    if (pos >= window) throw std::invalid_argument("pos must be in [0, window)");
     std::vector<double> c(static_cast<std::size_t>(window), 0.0);
     if (deriv > polyorder) return c;
 
     const int p = polyorder + 1;
-    const double h = static_cast<double>(window / 2);
+    const double h = static_cast<double>(pos);
     // Gram matrix G = A^T A with A[k][q] = (k - h)^q (offsets centred).
     std::vector<double> G(static_cast<std::size_t>(p * p), 0.0);
     for (index_t k = 0; k < window; ++k) {

@@ -139,8 +139,11 @@ def running_median(data, window: int, axis: int = 0, *, mode: str = "reflect",
     Output ``i`` uses inputs ``i - window//2 ... i - window//2 + window - 1``;
     out-of-range inputs follow ``mode`` (scipy.ndimage names: reflect,
     mirror, nearest, constant, wrap). For odd windows without NaNs this equals
-    ``scipy.ndimage.median_filter`` along the axis. uint8 data uses an O(1)
-    histogram algorithm.
+    ``scipy.ndimage.median_filter`` along the axis. For even windows (or an
+    even number of valid samples) the median is the mean of the two middle
+    values, as ``numpy.median``; ``ndimage.median_filter`` takes the upper
+    one instead. ``mode="constant", cval=nan`` gives windows truncated at the
+    ends. uint8 data uses an O(1) histogram algorithm.
     """
     x = as_dynspec(data)
     m = as_mask(mask, x.shape)
@@ -240,15 +243,19 @@ def gaussian_filter(data, sigma: float | tuple[float, float], *,
 
 
 def savgol_coeffs(window: int, polyorder: int, deriv: int = 0,
-                  delta: float = 1.0) -> np.ndarray:
+                  delta: float = 1.0, pos: int | None = None) -> np.ndarray:
     """Savitzky–Golay correlation weights, as
-    ``scipy.signal.savgol_coeffs(window, polyorder, deriv, delta,
-    pos=window // 2, use="dot")``.
+    ``scipy.signal.savgol_coeffs(window, polyorder, deriv, delta, pos,
+    use="dot")``.
 
-    The fit is evaluated at offset ``window // 2``, the sample the filter
-    output is placed at; for odd windows this is scipy's default, for even
-    windows scipy defaults to the half-sample centre instead."""
-    return _core.savgol_coeffs(norm_window(window), int(polyorder), int(deriv), float(delta))
+    The fit is evaluated at window offset ``pos`` (default ``window // 2``,
+    the sample the filter output is placed at); for odd windows this is
+    scipy's default, for even windows scipy defaults to the half-sample
+    centre instead."""
+    p = -1 if pos is None else int(pos)
+    if pos is not None and not 0 <= p < window:
+        raise ValueError(f"pos must be in [0, window); got {pos}")
+    return _core.savgol_coeffs(norm_window(window), int(polyorder), int(deriv), float(delta), p)
 
 
 def savgol_filter(data, window: int, polyorder: int, axis: int = 0, *, deriv: int = 0,
@@ -256,12 +263,43 @@ def savgol_filter(data, window: int, polyorder: int, axis: int = 0, *, deriv: in
                   nthreads: int | None = None) -> np.ndarray:
     """Savitzky–Golay filter (float32).
 
-    Matches ``scipy.signal.savgol_filter`` for the ``mirror``, ``nearest``,
-    ``constant`` and ``wrap`` modes; scipy's default ``"interp"`` edge
-    handling is not implemented (default here is ``"mirror"``).
+    Matches ``scipy.signal.savgol_filter`` (odd windows) for the ``mirror``,
+    ``nearest``, ``constant``, ``wrap`` and ``interp`` modes. ``interp`` (scipy's
+    default) fits the polynomial to the first/last ``window`` samples and
+    evaluates it at the edge positions; it needs ``window <=`` the lane length.
+    Default here is ``"mirror"``.
     """
     w = savgol_coeffs(window, polyorder, deriv, delta)
-    return correlate1d(data, w, axis, mode=mode, cval=cval, nthreads=nthreads)
+    if mode != "interp":
+        return correlate1d(data, w, axis, mode=mode, cval=cval, nthreads=nthreads)
+    ax = norm_axis(axis)
+    out = correlate1d(data, w, ax, mode="nearest", nthreads=nthreads)
+    n = out.shape[ax]
+    if window > n:
+        raise ValueError(f"mode='interp' needs window <= {n} (the length along axis {axis})")
+    h = window // 2
+    nr = window - 1 - h
+    if h == 0 and nr == 0:
+        return out
+    x = as_dynspec(data)
+    left = np.array([savgol_coeffs(window, polyorder, deriv, delta, k) for k in range(h)])
+    right = np.array([savgol_coeffs(window, polyorder, deriv, delta, window - nr + k)
+                      for k in range(nr)])
+    if ax == 0:
+        head = x[:window].astype(np.float64)
+        tail = x[n - window:].astype(np.float64)
+        if h:
+            out[:h] = left @ head
+        if nr:
+            out[n - nr:] = right @ tail
+    else:
+        head = x[:, :window].astype(np.float64)
+        tail = x[:, n - window:].astype(np.float64)
+        if h:
+            out[:, :h] = head @ left.T
+        if nr:
+            out[:, n - nr:] = tail @ right.T
+    return out
 
 
 def decimate(data, factor: int, axis: int = 0, *, op: str = "mean",

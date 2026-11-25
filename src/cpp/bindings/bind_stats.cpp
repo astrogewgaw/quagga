@@ -110,13 +110,14 @@ namespace quagga::bindings {
 
     m.def(
         "savgol_coeffs",
-        [](index_t window, int polyorder, int deriv, double delta) {
-          const std::vector<double> c = savgol_coeffs(window, polyorder, deriv, delta);
+        [](index_t window, int polyorder, int deriv, double delta, index_t pos) {
+          const std::vector<double> c = savgol_coeffs(window, polyorder, deriv, delta, pos);
           auto out = new_array<double, 1>({c.size()});
           for (std::size_t i = 0; i < c.size(); ++i) out.data()[i] = c[i];
           return out;
         },
         nb::arg("window"), nb::arg("polyorder"), nb::arg("deriv") = 0, nb::arg("delta") = 1.0,
+        nb::arg("pos") = -1,
         "Savitzky-Golay correlation weights (scipy savgol_coeffs, use='dot').");
   }
 
