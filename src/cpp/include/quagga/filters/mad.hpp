@@ -39,9 +39,9 @@ namespace quagga {
 
   // med/mad have shape (rows, nsub). MAD is multiplied by `scale`. Subbands
   // without valid samples give NaN.
-  template <class T>
-  void subband_mad(View2D<const T> x, const std::uint8_t* mask, const index_t* limits, index_t nsub,
-                   double scale, double* mad_out, double* med_out, int nthreads = 0) {
+  template <class T> void subband_mad(View2D<const T> x, const std::uint8_t* mask,
+                                      const index_t* limits, index_t nsub, double scale,
+                                      double* mad_out, double* med_out, int nthreads = 0) {
     detail::check_limits(limits, nsub, x.cols);
     const int nt = resolve_threads(nthreads);
     QUAGGA_OMP(parallel num_threads(nt))
@@ -58,7 +58,8 @@ namespace quagga {
               buf[static_cast<std::size_t>(n++)] = static_cast<double>(row[j]);
           }
           const double med = detail::median_inplace(buf.data(), n);
-          for (index_t k = 0; k < n; ++k) buf[static_cast<std::size_t>(k)] = std::fabs(buf[static_cast<std::size_t>(k)] - med);
+          for (index_t k = 0; k < n; ++k)
+            buf[static_cast<std::size_t>(k)] = std::fabs(buf[static_cast<std::size_t>(k)] - med);
           mad_out[i * nsub + s] = detail::median_inplace(buf.data(), n) * scale;
           if (med_out) med_out[i * nsub + s] = med;
         }

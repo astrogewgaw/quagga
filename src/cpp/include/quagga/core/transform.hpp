@@ -46,9 +46,9 @@ namespace quagga {
   // output is x[i,j] unchanged (keep_masked) or `fill`. x and out may alias
   // (in place) when they have the same type. NaN stays NaN in float output and
   // becomes `nan_value` in integer output.
-  template <class T, class Out>
-  void affine(View2D<const T> x, const std::uint8_t* mask, const AffineCoeffs& k, bool keep_masked,
-              double fill, Out nan_value, View2D<Out> out, int nthreads = 0) {
+  template <class T, class Out> void affine(View2D<const T> x, const std::uint8_t* mask,
+                                            const AffineCoeffs& k, bool keep_masked, double fill,
+                                            Out nan_value, View2D<Out> out, int nthreads = 0) {
     if (out.rows != x.rows || out.cols != x.cols)
       throw std::invalid_argument("affine: output shape mismatch");
     const index_t nr = x.rows, nc = x.cols;
@@ -120,9 +120,9 @@ namespace quagga {
   // without such samples use the median of the other channels' statistics (or
   // `value`). Noise uses the counter RNG keyed on (seed, i * ncols + j).
   // Returns the number of rows replaced.
-  template <class T>
-  index_t fill_rows(View2D<T> x, const std::uint8_t* rows, const std::uint8_t* mask,
-                    FillMethod method, double value, std::uint64_t seed, int nthreads = 0) {
+  template <class T> index_t fill_rows(View2D<T> x, const std::uint8_t* rows,
+                                       const std::uint8_t* mask, FillMethod method, double value,
+                                       std::uint64_t seed, int nthreads = 0) {
     const index_t nr = x.rows, nc = x.cols;
     index_t nflag = 0;
     for (index_t i = 0; i < nr; ++i) nflag += rows[i] ? 1 : 0;
@@ -183,9 +183,9 @@ namespace quagga {
   // Replace every sample of the channels flagged in `chans` (length x.cols)
   // with mean[j] + std[j] * N(0, 1) (counter RNG keyed on (seed, i * ncols + j);
   // std may be null for a constant fill). Returns the number of channels.
-  template <class T>
-  index_t fill_channels(View2D<T> x, const std::uint8_t* chans, const double* mean,
-                        const double* std, std::uint64_t seed, int nthreads = 0) {
+  template <class T> index_t fill_channels(View2D<T> x, const std::uint8_t* chans,
+                                           const double* mean, const double* std,
+                                           std::uint64_t seed, int nthreads = 0) {
     const index_t nr = x.rows, nc = x.cols;
     std::vector<index_t> bad;
     for (index_t j = 0; j < nc; ++j)

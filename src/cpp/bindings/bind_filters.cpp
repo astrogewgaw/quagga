@@ -72,8 +72,8 @@ namespace quagga::bindings {
           },
           nb::arg("x").noconvert(), nb::arg("mask").none().noconvert(),
           nb::arg("a").none().noconvert(), nb::arg("b").none().noconvert(),
-          nb::arg("c").none().noconvert(), nb::arg("r").none().noconvert(),
-          nb::arg("keep_masked"), nb::arg("fill"), nb::arg("out_dtype"), nb::arg("nthreads"),
+          nb::arg("c").none().noconvert(), nb::arg("r").none().noconvert(), nb::arg("keep_masked"),
+          nb::arg("fill"), nb::arg("out_dtype"), nb::arg("nthreads"),
           "out = a[j] * x + r[i] * b[j] + c[j] as out_dtype (integers: round half to even, "
           "clip; NaN -> 0).");
 
@@ -115,22 +115,21 @@ namespace quagga::bindings {
             nb::gil_scoped_release release;
             return fill_rows(view_mut(x), rp, mp, fm, value, seed, nthreads);
           },
-          nb::arg("x").noconvert(), nb::arg("rows").noconvert(),
-          nb::arg("mask").none().noconvert(), nb::arg("method"), nb::arg("value"),
-          nb::arg("seed"), nb::arg("nthreads"), "Replace flagged rows in place.");
+          nb::arg("x").noconvert(), nb::arg("rows").noconvert(), nb::arg("mask").none().noconvert(),
+          nb::arg("method"), nb::arg("value"), nb::arg("seed"), nb::arg("nthreads"),
+          "Replace flagged rows in place.");
 
       m.def(
           "fill_channels",
-          [](CArray2D<T> x, Bool1D chans, Dbl1D mean, Dbl1D std, std::uint64_t seed,
-             int nthreads) {
+          [](CArray2D<T> x, Bool1D chans, Dbl1D mean, Dbl1D std, std::uint64_t seed, int nthreads) {
             const std::size_t nc = x.shape(1);
             const std::uint8_t* cp = lane_flags(chans, nc, "chans");
             if (mean.shape(0) != nc) throw std::invalid_argument("mean must have nchans values");
             if (std.is_valid() && std.shape(0) != nc)
               throw std::invalid_argument("std must have nchans values");
             nb::gil_scoped_release release;
-            return fill_channels(view_mut(x), cp, mean.data(), std.is_valid() ? std.data() : nullptr,
-                                 seed, nthreads);
+            return fill_channels(view_mut(x), cp, mean.data(),
+                                 std.is_valid() ? std.data() : nullptr, seed, nthreads);
           },
           nb::arg("x").noconvert(), nb::arg("chans").noconvert(), nb::arg("mean").noconvert(),
           nb::arg("std").none().noconvert(), nb::arg("seed"), nb::arg("nthreads"),
@@ -193,9 +192,8 @@ namespace quagga::bindings {
             return nb::make_tuple(out, added);
           },
           nb::arg("x").noconvert(), nb::arg("mask").none().noconvert(),
-          nb::arg("limits").noconvert(), nb::arg("center").noconvert(),
-          nb::arg("cut").noconvert(), nb::arg("two_sided"), nb::arg("nthreads"),
-          "(mask | outliers, number newly flagged).");
+          nb::arg("limits").noconvert(), nb::arg("center").noconvert(), nb::arg("cut").noconvert(),
+          nb::arg("two_sided"), nb::arg("nthreads"), "(mask | outliers, number newly flagged).");
     }
 
   }  // namespace

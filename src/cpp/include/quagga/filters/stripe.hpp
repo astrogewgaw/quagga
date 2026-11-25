@@ -95,9 +95,9 @@ namespace quagga {
   //   x[i, j] ~ slope[j] * r[i] + intercept[j].
   // A channel with fewer than two valid samples or constant r gets slope =
   // intercept = 0 (no correction), as STRIPE does for a degenerate fit.
-  template <class T>
-  void regress_columns(View2D<const T> x, const std::uint8_t* mask, const double* r, double* slope,
-                       double* intercept, int nthreads = 0) {
+  template <class T> void regress_columns(View2D<const T> x, const std::uint8_t* mask,
+                                          const double* r, double* slope, double* intercept,
+                                          int nthreads = 0) {
     constexpr index_t kBlock = 1024;  // rows per partial sum (fixed => deterministic)
     constexpr index_t kTile = 256;    // channels per task
     constexpr int kAcc = 5;           // n, sum r, sum r^2, sum x, sum x r
@@ -170,7 +170,8 @@ namespace quagga {
     for (index_t j = 0; j < nc; ++j) {
       double s[kAcc] = {0, 0, 0, 0, 0};
       for (index_t b = 0; b < nblocks; ++b)
-        for (int k = 0; k < kAcc; ++k) s[k] += partial[static_cast<std::size_t>((b * kAcc + k) * nc + j)];
+        for (int k = 0; k < kAcc; ++k)
+          s[k] += partial[static_cast<std::size_t>((b * kAcc + k) * nc + j)];
       const double n = s[0], sr = s[1], srr = s[2], sx = s[3], sxr = s[4];
       const double denom = n * srr - sr * sr;
       if (n < 2 || !(denom > 0)) continue;

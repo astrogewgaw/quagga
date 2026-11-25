@@ -62,7 +62,8 @@ namespace quagga {
         index_t j = i - lag;
         j = j < 0 ? 0 : (j >= n ? n - 1 : j);
         d[static_cast<std::size_t>(i)] = x[i] - x[j];
-        if (!std::isnan(d[static_cast<std::size_t>(i)])) buf.push_back(d[static_cast<std::size_t>(i)]);
+        if (!std::isnan(d[static_cast<std::size_t>(i)]))
+          buf.push_back(d[static_cast<std::size_t>(i)]);
       }
       if (buf.empty()) continue;
       double q[3];
@@ -79,7 +80,8 @@ namespace quagga {
     std::sort(edges.begin(), edges.end());
     edges.erase(std::unique(edges.begin(), edges.end()), edges.end());
 
-    std::vector<index_t> cast(static_cast<std::size_t>(n), 0), received(static_cast<std::size_t>(n), 0);
+    std::vector<index_t> cast(static_cast<std::size_t>(n), 0),
+        received(static_cast<std::size_t>(n), 0);
     for (const auto& e : edges) {
       ++cast[static_cast<std::size_t>(e.first)];
       ++received[static_cast<std::size_t>(e.second)];
