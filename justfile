@@ -45,3 +45,16 @@ default:
 @docs:
     echo "Building docs for {{pkg}}..."
     sphinx-reload docs
+
+# Run benchmarks.
+@bench:
+    pytest benchmarks --benchmark-only --benchmark-columns=min,median,mean,ops
+
+# Regenerate type stubs for the C++ extension.
+@stubs:
+    python -m nanobind.stubgen -P -m quagga._core -o src/quagga/_core.pyi
+    echo "Wrote src/quagga/_core.pyi"
+
+# Check per-arch SIMD objects for ODR-unsafe weak symbols.
+@check-simd:
+    python tools/check_simd_symbols.py build
