@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 
-from . import _core, masks, replace, stats
+from . import _core, baseline, flag, mad, masks, replace, stats, stripe
 from ._runtime import (
     build_info,
     get_simd_target,
@@ -15,9 +15,13 @@ __version__: str = _core.version()
 
 __all__ = [
     "__version__",
+    "baseline",
+    "flag",
+    "mad",
     "masks",
     "replace",
     "stats",
+    "stripe",
     "build_info",
     "get_simd_target",
     "set_simd_target",

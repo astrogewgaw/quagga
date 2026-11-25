@@ -33,7 +33,7 @@ classifiers = [
 test = ["pytest"]
 # Reference implementations for validation. Local only (never in CI for now);
 # tests using them are marked `reference`.
-reference = ["scipy", "jess"]
+reference = ["scipy", "jess", "iqrm"]
 bench = ["pytest", "pytest-benchmark"]
 dev = ["quagga[test,reference,bench]", "nanobind >=2.4", "scikit-build-core >=0.10"]
 
