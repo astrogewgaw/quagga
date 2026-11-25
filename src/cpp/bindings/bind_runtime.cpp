@@ -8,11 +8,12 @@
 
 namespace quagga::bindings {
 
-void bind_runtime(nb::module_& m) {
+  void bind_runtime(nb::module_& m) {
     m.def("version", &quagga::version, "Version string baked in at build time.");
     m.def("compiler", &quagga::compiler, "Compiler used to build the extension.");
 
-    m.def("openmp_enabled", &quagga::openmp_enabled, "Whether the extension was built with OpenMP.");
+    m.def("openmp_enabled", &quagga::openmp_enabled,
+          "Whether the extension was built with OpenMP.");
     m.def("openmp_version", &quagga::openmp_version,
           "Value of the _OPENMP macro at build time (0 without OpenMP).");
     m.def("max_threads", &quagga::max_threads,
@@ -31,12 +32,12 @@ void bind_runtime(nb::module_& m) {
     m.def(
         "_simd_sum",
         [](CArray1D<const float> x) {
-            const float* p = x.data();
-            const auto n = static_cast<index_t>(x.shape(0));
-            nb::gil_scoped_release release;
-            return quagga::sum(p, n);
+          const float* p = x.data();
+          const auto n = static_cast<index_t>(x.shape(0));
+          nb::gil_scoped_release release;
+          return quagga::sum(p, n);
         },
         nb::arg("x").noconvert(), "Sum of a float32 array (double accumulation).");
-}
+  }
 
-} // namespace quagga::bindings
+}  // namespace quagga::bindings

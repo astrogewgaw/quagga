@@ -31,48 +31,45 @@
 #include <cstddef>
 #include <type_traits>
 #include <utility>
-
 #include <xsimd/xsimd.hpp>
 
 #include "quagga/core/config.hpp"
 #include "quagga/core/runtime.hpp"
-#include "quagga/simd_targets.hpp" // generated: QUAGGA_FOR_EACH_ARCH, QUAGGA_ARCH_LIST
+#include "quagga/simd_targets.hpp"  // generated: QUAGGA_FOR_EACH_ARCH, QUAGGA_ARCH_LIST
 
 namespace quagga::simd {
 
-using arch_list = xsimd::arch_list<QUAGGA_ARCH_LIST>;
+  using arch_list = xsimd::arch_list<QUAGGA_ARCH_LIST>;
 
-template <class L>
-struct arch_count;
-template <class... A>
-struct arch_count<xsimd::arch_list<A...>> : std::integral_constant<std::size_t, sizeof...(A)> {};
+  template <class L> struct arch_count;
+  template <class... A> struct arch_count<xsimd::arch_list<A...>>
+      : std::integral_constant<std::size_t, sizeof...(A)> {};
 
-// Number of compiled SIMD targets.
-inline constexpr std::size_t n_targets = arch_count<arch_list>::value;
+  // Number of compiled SIMD targets.
+  inline constexpr std::size_t n_targets = arch_count<arch_list>::value;
 
-namespace detail {
+  namespace detail {
 
-template <class F, class Arch, class... Rest, class... Args>
-decltype(auto) call_at(int idx, xsimd::arch_list<Arch, Rest...>, F&& f, Args&&... args) {
-    if constexpr (sizeof...(Rest) == 0) {
+    template <class F, class Arch, class... Rest, class... Args>
+    decltype(auto) call_at(int idx, xsimd::arch_list<Arch, Rest...>, F&& f, Args&&... args) {
+      if constexpr (sizeof...(Rest) == 0) {
         (void)idx;
         return std::forward<F>(f)(Arch{}, std::forward<Args>(args)...);
-    } else {
+      } else {
         if (idx == 0) {
-            return std::forward<F>(f)(Arch{}, std::forward<Args>(args)...);
+          return std::forward<F>(f)(Arch{}, std::forward<Args>(args)...);
         }
         return call_at(idx - 1, xsimd::arch_list<Rest...>{}, std::forward<F>(f),
                        std::forward<Args>(args)...);
+      }
     }
-}
 
-} // namespace detail
+  }  // namespace detail
 
-// Call `f(Arch{}, args...)` for the active SIMD target.
-template <class F, class... Args>
-decltype(auto) dispatch(F&& f, Args&&... args) {
+  // Call `f(Arch{}, args...)` for the active SIMD target.
+  template <class F, class... Args> decltype(auto) dispatch(F&& f, Args&&... args) {
     return detail::call_at(active_index(), arch_list{}, std::forward<F>(f),
                            std::forward<Args>(args)...);
-}
+  }
 
-} // namespace quagga::simd
+}  // namespace quagga::simd
