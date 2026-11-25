@@ -106,38 +106,40 @@ namespace quagga {
                                                     int axis, int nthreads, Fn&& fn) {
       const int nt = resolve_threads(nthreads);
       if (axis == 1) {
-        QUAGGA_OMP(parallel num_threads(nt)) {
+        QUAGGA_OMP(parallel num_threads(nt))
+        {
           AlignedBuffer<double> buf(static_cast<std::size_t>(x.cols));
-            QUAGGA_OMP(for schedule(static))
-            for (index_t i = 0; i < x.rows; ++i) {
-              const index_t n = gather_row(x, mask, i, buf.data());
-              fn(i, buf.data(), n);
-            }
+          QUAGGA_OMP_FOR(schedule(static))
+          for (index_t i = 0; i < x.rows; ++i) {
+            const index_t n = gather_row(x, mask, i, buf.data());
+            fn(i, buf.data(), n);
+          }
         }
       } else if (axis == 0) {
         constexpr index_t kTile = 16;
         const index_t nr = x.rows, nc = x.cols;
         const index_t ntiles = (nc + kTile - 1) / kTile;
-        QUAGGA_OMP(parallel num_threads(nt)) {
+        QUAGGA_OMP(parallel num_threads(nt))
+        {
           AlignedBuffer<double> buf(static_cast<std::size_t>(kTile * (nr > 0 ? nr : 1)));
           index_t counts[kTile];
-            QUAGGA_OMP(for schedule(static))
-            for (index_t t = 0; t < ntiles; ++t) {
-              const index_t c0 = t * kTile, c1 = (c0 + kTile < nc) ? c0 + kTile : nc;
-              const index_t w = c1 - c0;
-              for (index_t jj = 0; jj < w; ++jj) counts[jj] = 0;
-              for (index_t i = 0; i < nr; ++i) {
-                const T* row = x.row(i) + c0;
-                const std::uint8_t* mrow = mask ? mask + i * x.stride + c0 : nullptr;
-                for (index_t jj = 0; jj < w; ++jj) {
-                  if (is_valid(row[jj]) && !(mrow && mrow[jj])) {
-                    buf[static_cast<std::size_t>(jj * nr + counts[jj]++)]
-                        = static_cast<double>(row[jj]);
-                  }
+          QUAGGA_OMP_FOR(schedule(static))
+          for (index_t t = 0; t < ntiles; ++t) {
+            const index_t c0 = t * kTile, c1 = (c0 + kTile < nc) ? c0 + kTile : nc;
+            const index_t w = c1 - c0;
+            for (index_t jj = 0; jj < w; ++jj) counts[jj] = 0;
+            for (index_t i = 0; i < nr; ++i) {
+              const T* row = x.row(i) + c0;
+              const std::uint8_t* mrow = mask ? mask + i * x.stride + c0 : nullptr;
+              for (index_t jj = 0; jj < w; ++jj) {
+                if (is_valid(row[jj]) && !(mrow && mrow[jj])) {
+                  buf[static_cast<std::size_t>(jj * nr + counts[jj]++)]
+                      = static_cast<double>(row[jj]);
                 }
               }
-              for (index_t jj = 0; jj < w; ++jj) fn(c0 + jj, buf.data() + jj * nr, counts[jj]);
             }
+            for (index_t jj = 0; jj < w; ++jj) fn(c0 + jj, buf.data() + jj * nr, counts[jj]);
+          }
         }
       } else {
         throw std::invalid_argument("axis must be 0 or 1");

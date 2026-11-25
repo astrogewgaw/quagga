@@ -45,7 +45,7 @@ namespace quagga {
   template <class T>
   void to_dtype(const float* in, T* out, index_t n, T nan_value, int nthreads = 0) {
     const int nt = resolve_threads(nthreads);
-    QUAGGA_OMP(parallel for num_threads(nt) schedule(static))
+    QUAGGA_OMP_PARALLEL_FOR(num_threads(nt) schedule(static))
     for (index_t i = 0; i < n; ++i)
       out[i] = to_dtype_value<T>(static_cast<double>(in[i]), nan_value);
   }
@@ -112,7 +112,7 @@ namespace quagga {
 
     const T nan_fill = to_dtype_value<T>(value, T{});
     std::int64_t replaced = 0;
-    QUAGGA_OMP(parallel for num_threads(nt) schedule(static) reduction(+ : replaced))
+    QUAGGA_OMP_PARALLEL_FOR(num_threads(nt) schedule(static) reduction(+ : replaced))
     for (index_t i = 0; i < nr; ++i) {
       T* row = x.row(i);
       const std::uint8_t* mrow = mask ? mask + i * x.stride : nullptr;

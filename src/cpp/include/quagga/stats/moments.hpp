@@ -275,7 +275,7 @@ namespace quagga {
 
     // Pivot: first valid value per channel.
     std::vector<double> pivot(static_cast<std::size_t>(nc), 0.0);
-    QUAGGA_OMP(parallel for num_threads(nt) schedule(static))
+    QUAGGA_OMP_PARALLEL_FOR(num_threads(nt) schedule(static))
     for (index_t j = 0; j < nc; ++j) {
       for (index_t i = 0; i < nr; ++i) {
         const T v = x.data[i * st + j];
@@ -292,20 +292,21 @@ namespace quagga {
     AlignedBuffer<double> partial(static_cast<std::size_t>(nblocks * per_block));
     partial.zero();
 
-    QUAGGA_OMP(parallel num_threads(nt)) {
+    QUAGGA_OMP(parallel num_threads(nt))
+    {
       AlignedBuffer<double> prevd(kTile), prevw(kTile);
-        QUAGGA_OMP(for schedule(static))
-        for (index_t task = 0; task < nblocks * ntiles; ++task) {
-          const index_t b = task / ntiles, t = task % ntiles;
-          const index_t r0 = b * kBlock, r1 = (r0 + kBlock < nr) ? r0 + kBlock : nr;
-          const index_t c0 = t * kTile, c1 = (c0 + kTile < nc) ? c0 + kTile : nc;
-          simd::dispatch(kernels::col_sums<T>{}, x.data, mask, st, r0, r1, c0, c1, pivot.data(),
-                         partial.data() + b * per_block, nc, prevd.data(), prevw.data());
-        }
+      QUAGGA_OMP_FOR(schedule(static))
+      for (index_t task = 0; task < nblocks * ntiles; ++task) {
+        const index_t b = task / ntiles, t = task % ntiles;
+        const index_t r0 = b * kBlock, r1 = (r0 + kBlock < nr) ? r0 + kBlock : nr;
+        const index_t c0 = t * kTile, c1 = (c0 + kTile < nc) ? c0 + kTile : nc;
+        simd::dispatch(kernels::col_sums<T>{}, x.data, mask, st, r0, r1, c0, c1, pivot.data(),
+                       partial.data() + b * per_block, nc, prevd.data(), prevw.data());
+      }
     }
 
     constexpr double nan = std::numeric_limits<double>::quiet_NaN();
-    QUAGGA_OMP(parallel for num_threads(nt) schedule(static))
+    QUAGGA_OMP_PARALLEL_FOR(num_threads(nt) schedule(static))
     for (index_t j = 0; j < nc; ++j) {
       double a[kernels::kColAcc] = {};
       for (index_t b = 0; b < nblocks; ++b) {
@@ -335,17 +336,18 @@ namespace quagga {
     const index_t nr = x.rows;
     const int nt = resolve_threads(nthreads);
     const index_t nchunks = (nr + kRows - 1) / kRows;
-    QUAGGA_OMP(parallel num_threads(nt)) {
+    QUAGGA_OMP(parallel num_threads(nt))
+    {
       double buf[6 * kRows];
-        QUAGGA_OMP(for schedule(static))
-        for (index_t c = 0; c < nchunks; ++c) {
-          const index_t r0 = c * kRows, r1 = (r0 + kRows < nr) ? r0 + kRows : nr;
-          simd::dispatch(kernels::row_sums<T>{}, x.data, mask, x.stride, x.cols, r0, r1, buf);
-          for (index_t i = r0; i < r1; ++i) {
-            const double* o = buf + 6 * (i - r0);
-            detail::finalize_moments(o[0], o[1], o[2], o[3], o[4], o[5], ddof, i, out);
-          }
+      QUAGGA_OMP_FOR(schedule(static))
+      for (index_t c = 0; c < nchunks; ++c) {
+        const index_t r0 = c * kRows, r1 = (r0 + kRows < nr) ? r0 + kRows : nr;
+        simd::dispatch(kernels::row_sums<T>{}, x.data, mask, x.stride, x.cols, r0, r1, buf);
+        for (index_t i = r0; i < r1; ++i) {
+          const double* o = buf + 6 * (i - r0);
+          detail::finalize_moments(o[0], o[1], o[2], o[3], o[4], o[5], ddof, i, out);
         }
+      }
     }
   }
 

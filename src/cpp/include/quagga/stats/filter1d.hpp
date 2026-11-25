@@ -353,26 +353,27 @@ namespace quagga {
     if (axis == 0) {
       const index_t nrt = (x.rows + detail::kF1dRows - 1) / detail::kF1dRows;
       const index_t nct = (x.cols + detail::kF1dTile - 1) / detail::kF1dTile;
-        QUAGGA_OMP(parallel for num_threads(nt) schedule(static))
-        for (index_t task = 0; task < nrt * nct; ++task) {
-          const index_t r0 = (task / nct) * detail::kF1dRows;
-          const index_t c0 = (task % nct) * detail::kF1dTile;
-          const index_t r1 = std::min(r0 + detail::kF1dRows, x.rows);
-          const index_t c1 = std::min(c0 + detail::kF1dTile, x.cols);
-          simd::dispatch(kernels::correlate_time<T>{}, x.data, x.stride, x.rows, r0, r1, c0, c1, w,
-                         nw, edge, cval, out, out_stride);
-        }
+      QUAGGA_OMP_PARALLEL_FOR(num_threads(nt) schedule(static))
+      for (index_t task = 0; task < nrt * nct; ++task) {
+        const index_t r0 = (task / nct) * detail::kF1dRows;
+        const index_t c0 = (task % nct) * detail::kF1dTile;
+        const index_t r1 = std::min(r0 + detail::kF1dRows, x.rows);
+        const index_t c1 = std::min(c0 + detail::kF1dTile, x.cols);
+        simd::dispatch(kernels::correlate_time<T>{}, x.data, x.stride, x.rows, r0, r1, c0, c1, w,
+                       nw, edge, cval, out, out_stride);
+      }
     } else if (axis == 1) {
       const index_t nch = (x.rows + detail::kF1dRowChunk - 1) / detail::kF1dRowChunk;
-      QUAGGA_OMP(parallel num_threads(nt)) {
+      QUAGGA_OMP(parallel num_threads(nt))
+      {
         AlignedBuffer<float> pad(static_cast<std::size_t>(x.cols + nw - 1));
-            QUAGGA_OMP(for schedule(static))
-            for (index_t c = 0; c < nch; ++c) {
-              const index_t r0 = c * detail::kF1dRowChunk;
-              const index_t r1 = std::min(r0 + detail::kF1dRowChunk, x.rows);
-              simd::dispatch(kernels::correlate_freq<T>{}, x.data, x.stride, x.cols, r0, r1, w, nw,
-                             edge, cval, out, out_stride, pad.data());
-            }
+        QUAGGA_OMP_FOR(schedule(static))
+        for (index_t c = 0; c < nch; ++c) {
+          const index_t r0 = c * detail::kF1dRowChunk;
+          const index_t r1 = std::min(r0 + detail::kF1dRowChunk, x.rows);
+          simd::dispatch(kernels::correlate_freq<T>{}, x.data, x.stride, x.cols, r0, r1, w, nw,
+                         edge, cval, out, out_stride, pad.data());
+        }
       }
     } else {
       throw std::invalid_argument("axis must be 0 or 1");
@@ -389,27 +390,28 @@ namespace quagga {
     if (axis == 0) {
       const index_t nrt = (x.rows + detail::kF1dRows - 1) / detail::kF1dRows;
       const index_t nct = (x.cols + detail::kF1dTile - 1) / detail::kF1dTile;
-      QUAGGA_OMP(parallel num_threads(nt)) {
+      QUAGGA_OMP(parallel num_threads(nt))
+      {
         AlignedBuffer<double> sum(detail::kF1dTile), cnt(detail::kF1dTile);
-            QUAGGA_OMP(for schedule(static))
-            for (index_t task = 0; task < nrt * nct; ++task) {
-              const index_t r0 = (task / nct) * detail::kF1dRows;
-              const index_t c0 = (task % nct) * detail::kF1dTile;
-              const index_t r1 = std::min(r0 + detail::kF1dRows, x.rows);
-              const index_t c1 = std::min(c0 + detail::kF1dTile, x.cols);
-              simd::dispatch(kernels::running_mean_time<T>{}, x.data, mask, x.stride, x.rows, r0,
-                             r1, c0, c1, nw, edge, cval, out, out_stride, sum.data(), cnt.data());
-            }
+        QUAGGA_OMP_FOR(schedule(static))
+        for (index_t task = 0; task < nrt * nct; ++task) {
+          const index_t r0 = (task / nct) * detail::kF1dRows;
+          const index_t c0 = (task % nct) * detail::kF1dTile;
+          const index_t r1 = std::min(r0 + detail::kF1dRows, x.rows);
+          const index_t c1 = std::min(c0 + detail::kF1dTile, x.cols);
+          simd::dispatch(kernels::running_mean_time<T>{}, x.data, mask, x.stride, x.rows, r0, r1,
+                         c0, c1, nw, edge, cval, out, out_stride, sum.data(), cnt.data());
+        }
       }
     } else if (axis == 1) {
       const index_t nch = (x.rows + detail::kF1dRowChunk - 1) / detail::kF1dRowChunk;
-        QUAGGA_OMP(parallel for num_threads(nt) schedule(static))
-        for (index_t c = 0; c < nch; ++c) {
-          const index_t r0 = c * detail::kF1dRowChunk;
-          const index_t r1 = std::min(r0 + detail::kF1dRowChunk, x.rows);
-          simd::dispatch(kernels::running_mean_freq<T>{}, x.data, mask, x.stride, x.cols, r0, r1,
-                         nw, edge, cval, out, out_stride);
-        }
+      QUAGGA_OMP_PARALLEL_FOR(num_threads(nt) schedule(static))
+      for (index_t c = 0; c < nch; ++c) {
+        const index_t r0 = c * detail::kF1dRowChunk;
+        const index_t r1 = std::min(r0 + detail::kF1dRowChunk, x.rows);
+        simd::dispatch(kernels::running_mean_freq<T>{}, x.data, mask, x.stride, x.cols, r0, r1, nw,
+                       edge, cval, out, out_stride);
+      }
     } else {
       throw std::invalid_argument("axis must be 0 or 1");
     }
@@ -425,9 +427,10 @@ namespace quagga {
     if (axis == 0) {
       const index_t nrt = (x.rows + detail::kF1dRows - 1) / detail::kF1dRows;
       const index_t nct = (x.cols + detail::kF1dTile - 1) / detail::kF1dTile;
-      QUAGGA_OMP(parallel num_threads(nt)) {
+      QUAGGA_OMP(parallel num_threads(nt))
+      {
         AlignedBuffer<float> den(detail::kF1dTile);
-        QUAGGA_OMP(for schedule(static))
+        QUAGGA_OMP_FOR(schedule(static))
         for (index_t task = 0; task < nrt * nct; ++task) {
           const index_t r0 = (task / nct) * detail::kF1dRows;
           const index_t c0 = (task % nct) * detail::kF1dTile;
@@ -439,10 +442,11 @@ namespace quagga {
       }
     } else if (axis == 1) {
       const index_t nch = (x.rows + detail::kF1dRowChunk - 1) / detail::kF1dRowChunk;
-      QUAGGA_OMP(parallel num_threads(nt)) {
+      QUAGGA_OMP(parallel num_threads(nt))
+      {
         const auto np = static_cast<std::size_t>(x.cols + nw - 1);
         AlignedBuffer<float> pv(np), pw(np), den(static_cast<std::size_t>(x.cols));
-        QUAGGA_OMP(for schedule(static))
+        QUAGGA_OMP_FOR(schedule(static))
         for (index_t c = 0; c < nch; ++c) {
           const index_t r0 = c * detail::kF1dRowChunk;
           const index_t r1 = std::min(r0 + detail::kF1dRowChunk, x.rows);

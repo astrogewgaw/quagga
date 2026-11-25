@@ -390,9 +390,10 @@ namespace quagga {
                                                     index_t nw, Edge edge, int cval, float* out,
                                                     index_t out_stride, int nt) {
       const index_t n = x.cols, h = nw / 2;
-      QUAGGA_OMP(parallel num_threads(nt)) {
+      QUAGGA_OMP(parallel num_threads(nt))
+      {
         Window win;
-        QUAGGA_OMP(for schedule(static))
+        QUAGGA_OMP_FOR(schedule(static))
         for (index_t i = 0; i < x.rows; ++i) {
           const T* row = x.row(i);
           const std::uint8_t* m = mask ? mask + i * x.stride : nullptr;
@@ -426,9 +427,10 @@ namespace quagga {
                                                     index_t out_stride, int nt, index_t tile) {
       const index_t nr = x.rows, nc = x.cols, h = nw / 2;
       const index_t ntiles = (nc + tile - 1) / tile;
-      QUAGGA_OMP(parallel num_threads(nt)) {
+      QUAGGA_OMP(parallel num_threads(nt))
+      {
         std::vector<Window> wins(static_cast<std::size_t>(tile));
-        QUAGGA_OMP(for schedule(static))
+        QUAGGA_OMP_FOR(schedule(static))
         for (index_t t = 0; t < ntiles; ++t) {
           const index_t c0 = t * tile, w = std::min(tile, nc - c0);
           auto visit = [&](index_t vi, bool add) {
@@ -498,10 +500,11 @@ namespace quagga {
 
     // Float path (also integer data with a non-integer constant).
     if (axis == 1) {
-      QUAGGA_OMP(parallel num_threads(nt)) {
+      QUAGGA_OMP(parallel num_threads(nt))
+      {
         detail::FloatLaneWorker wk(nw, edge, cval);
         std::vector<float> lane(static_cast<std::size_t>(x.cols));
-        QUAGGA_OMP(for schedule(static))
+        QUAGGA_OMP_FOR(schedule(static))
         for (index_t i = 0; i < x.rows; ++i) {
           const T* row = x.row(i);
           const std::uint8_t* m = mask ? mask + i * x.stride : nullptr;
@@ -517,11 +520,12 @@ namespace quagga {
     const index_t nr = x.rows, nc = x.cols;
     constexpr index_t kTile = 16;
     const index_t ntiles = (nc + kTile - 1) / kTile;
-    QUAGGA_OMP(parallel num_threads(nt)) {
+    QUAGGA_OMP(parallel num_threads(nt))
+    {
       detail::FloatLaneWorker wk(nw, edge, cval);
       std::vector<float> in(static_cast<std::size_t>(kTile * nr));
       std::vector<float> res(static_cast<std::size_t>(kTile * nr));
-      QUAGGA_OMP(for schedule(static))
+      QUAGGA_OMP_FOR(schedule(static))
       for (index_t t = 0; t < ntiles; ++t) {
         const index_t c0 = t * kTile, w = std::min(kTile, nc - c0);
         for (index_t i = 0; i < nr; ++i) {

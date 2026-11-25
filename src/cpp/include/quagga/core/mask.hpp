@@ -32,36 +32,37 @@ namespace quagga {
     AlignedBuffer<std::uint8_t> tmp(static_cast<std::size_t>(nr * nc));
     constexpr index_t kTile = 1024;
     const index_t ntiles = (nc + kTile - 1) / kTile;
-    QUAGGA_OMP(parallel num_threads(nt)) {
+    QUAGGA_OMP(parallel num_threads(nt))
+    {
       AlignedBuffer<std::int32_t> cnt(kTile);
-        QUAGGA_OMP(for schedule(static))
-        for (index_t t = 0; t < ntiles; ++t) {
-          const index_t c0 = t * kTile, c1 = (c0 + kTile < nc) ? c0 + kTile : nc, w = c1 - c0;
-          std::int32_t* QUAGGA_RESTRICT c = cnt.data();
-          for (index_t j = 0; j < w; ++j) c[j] = 0;
-          // Window for output 0 covers [-lo_t, hi_t].
-          for (index_t k = 0; k <= hi_t && k < nr; ++k) {
-            const std::uint8_t* QUAGGA_RESTRICT r = m.row(k) + c0;
+      QUAGGA_OMP_FOR(schedule(static))
+      for (index_t t = 0; t < ntiles; ++t) {
+        const index_t c0 = t * kTile, c1 = (c0 + kTile < nc) ? c0 + kTile : nc, w = c1 - c0;
+        std::int32_t* QUAGGA_RESTRICT c = cnt.data();
+        for (index_t j = 0; j < w; ++j) c[j] = 0;
+        // Window for output 0 covers [-lo_t, hi_t].
+        for (index_t k = 0; k <= hi_t && k < nr; ++k) {
+          const std::uint8_t* QUAGGA_RESTRICT r = m.row(k) + c0;
+          for (index_t j = 0; j < w; ++j) c[j] += r[j] != 0;
+        }
+        for (index_t i = 0; i < nr; ++i) {
+          std::uint8_t* QUAGGA_RESTRICT o = tmp.data() + i * nc + c0;
+          for (index_t j = 0; j < w; ++j) o[j] = c[j] > 0;
+          const index_t add = i + 1 + hi_t, drop = i - lo_t;
+          if (add < nr) {
+            const std::uint8_t* QUAGGA_RESTRICT r = m.row(add) + c0;
             for (index_t j = 0; j < w; ++j) c[j] += r[j] != 0;
           }
-          for (index_t i = 0; i < nr; ++i) {
-            std::uint8_t* QUAGGA_RESTRICT o = tmp.data() + i * nc + c0;
-            for (index_t j = 0; j < w; ++j) o[j] = c[j] > 0;
-            const index_t add = i + 1 + hi_t, drop = i - lo_t;
-            if (add < nr) {
-              const std::uint8_t* QUAGGA_RESTRICT r = m.row(add) + c0;
-              for (index_t j = 0; j < w; ++j) c[j] += r[j] != 0;
-            }
-            if (drop >= 0) {
-              const std::uint8_t* QUAGGA_RESTRICT r = m.row(drop) + c0;
-              for (index_t j = 0; j < w; ++j) c[j] -= r[j] != 0;
-            }
+          if (drop >= 0) {
+            const std::uint8_t* QUAGGA_RESTRICT r = m.row(drop) + c0;
+            for (index_t j = 0; j < w; ++j) c[j] -= r[j] != 0;
           }
         }
+      }
     }
 
     // Pass 2 (frequency): out[i, j] = any(tmp[i, j-lo_f .. j+hi_f]).
-    QUAGGA_OMP(parallel for num_threads(nt) schedule(static))
+    QUAGGA_OMP_PARALLEL_FOR(num_threads(nt) schedule(static))
     for (index_t i = 0; i < nr; ++i) {
       const std::uint8_t* r = tmp.data() + i * nc;
       std::uint8_t* o = out + i * nc;
