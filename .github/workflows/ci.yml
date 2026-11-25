@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.os }} / ${{ matrix.compiler }} / py${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, compiler: gcc, python: "3.10" }
+          - { os: ubuntu-latest, compiler: gcc, python: "3.13" }
+          - { os: ubuntu-latest, compiler: clang, python: "3.12" }
+          - { os: ubuntu-24.04-arm, compiler: gcc, python: "3.12" }
+          - { os: macos-latest, compiler: apple-clang, python: "3.12" }
+          - { os: windows-latest, compiler: msvc, python: "3.12" }
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Use clang
+        if: matrix.compiler == 'clang'
+        run: |
+          sudo apt-get update && sudo apt-get install -y clang libomp-dev
+          echo "CC=clang" >> "$GITHUB_ENV"
+          echo "CXX=clang++" >> "$GITHUB_ENV"
+
+      - name: Install libomp (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install libomp
+          echo "OpenMP_ROOT=$(brew --prefix libomp)" >> "$GITHUB_ENV"
+
+      - name: Build and install
+        run: pip install -v ".[test]"
+
+      - name: Build info
+        run: python -c "import quagga, pprint; pprint.pprint(quagga.build_info())"
+
+      - name: Test
+        run: pytest -v tests
+
+      - name: Test single-threaded
+        env:
+          OMP_NUM_THREADS: "1"
+        run: pytest -q tests
+
+      - name: Test baseline SIMD target only
+        shell: bash
+        run: |
+          BASE=$(python -c "import quagga; print(quagga.build_info()['simd_compiled'][-1])")
+          QUAGGA_SIMD=$BASE pytest -q tests
+
+      # Objects stay in ./build (tool.scikit-build.build-dir).
+      - name: Check per-arch objects for ODR-unsafe symbols
+        if: runner.os != 'Windows'
+        run: python tools/check_simd_symbols.py build
