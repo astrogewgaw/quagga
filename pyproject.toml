@@ -30,10 +30,12 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
-# Reference implementations used for validation only; never runtime deps.
-test = ["pytest", "scipy"]
-bench = ["pytest", "pytest-benchmark", "scipy"]
-dev = ["quagga[test,bench]", "nanobind >=2.4", "scikit-build-core >=0.10"]
+test = ["pytest"]
+# Reference implementations for validation. Local only (never in CI for now);
+# tests using them are marked `reference`.
+reference = ["scipy", "jess"]
+bench = ["pytest", "pytest-benchmark"]
+dev = ["quagga[test,reference,bench]", "nanobind >=2.4", "scikit-build-core >=0.10"]
 
 [tool.scikit-build]
 # Stable-ABI (abi3) wheel for 3.12+; 3.10/3.11 get version-specific wheels.
@@ -54,13 +56,16 @@ QUAGGA_NATIVE = "OFF"
 testpaths = ["tests"]
 python_files = ["test_*.py", "bench_*.py"]
 addopts = ["-ra", "--strict-markers"]
-markers = ["slow: long-running tests"]
+markers = [
+  "slow: long-running tests",
+  "reference: compares against upstream/reference implementations (local only; skipped on CI)",
+]
 
 [tool.cibuildwheel]
 build = ["cp310-*", "cp311-*", "cp312-*"]  # cp312 builds the abi3 wheel for 3.12+
 skip = ["*-win32", "*-manylinux_i686", "*-musllinux_i686"]
 test-extras = ["test"]
-test-command = "pytest {project}/tests -q"
+test-command = "pytest {project}/tests -q -m 'not reference'"
 build-verbosity = 1
 
 [tool.cibuildwheel.linux]

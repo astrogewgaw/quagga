@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -10,6 +11,22 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 import quagga  # noqa: E402
 from synth import DynSpec  # noqa: E402
+
+def pytest_collection_modifyitems(config, items):
+    """Reference comparisons (jess, scipy, dpflgr, ...) run locally only.
+
+    They are skipped when the ``CI`` environment variable is set (GitHub
+    Actions sets it), in addition to CI deselecting them with
+    ``-m "not reference"``. Use ``pytest.importorskip`` inside such tests for
+    the reference package itself.
+    """
+    if not os.environ.get("CI"):
+        return
+    skip = pytest.mark.skip(reason="reference comparisons run locally only")
+    for item in items:
+        if "reference" in item.keywords:
+            item.add_marker(skip)
+
 
 # Shapes chosen to hit SIMD/block remainders: not multiples of 8/16/64.
 ODD_SHAPES = [(1, 1), (7, 13), (129, 67), (1000, 333)]
