@@ -7,4 +7,5 @@ NB_MODULE(_core, m) {
   quagga::bindings::bind_filters1d(m);
   quagga::bindings::bind_masks(m);
   quagga::bindings::bind_filters(m);
+  quagga::bindings::bind_sumthreshold(m);
 }
