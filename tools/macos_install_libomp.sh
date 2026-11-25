@@ -23,4 +23,12 @@ curl -fsSL "https://micro.mamba.pm/api/micromamba/${PLAT}/latest" | tar -xj -C "
   --channel conda-forge "llvm-openmp>=18"
 rm -rf "$WORK"
 
-ls "$PREFIX/lib"/libomp* "$PREFIX/include/omp.h"
+# conda-forge's libomp has install name @rpath/libomp.dylib; our extension has
+# no rpath, so delocate could not locate it. Give it an absolute install name
+# (delocate then copies it into the wheel and rewrites it to @loader_path).
+LIB="$PREFIX/lib/libomp.dylib"
+install_name_tool -id "$LIB" "$LIB"
+codesign --force --sign - "$LIB"   # re-sign after modification (required on arm64)
+
+otool -D "$LIB"
+ls "$PREFIX/include/omp.h"
