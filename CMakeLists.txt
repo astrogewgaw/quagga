@@ -30,6 +30,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON) # for clangd
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
@@ -81,6 +82,10 @@ if(QUAGGA_OPENMP)
     message(WARNING "quagga: OpenMP not found, building single-threaded.")
   endif()
 endif()
+if(NOT QUAGGA_HAVE_OPENMP AND NOT MSVC)
+  # Keep `#pragma omp simd` (vectorised reductions) without the runtime.
+  target_compile_options(quagga_flags INTERFACE -fopenmp-simd)
+endif()
 
 # --------------------------------------------------------------------------
 # Kernel library: runtime support + one TU per SIMD arch
@@ -93,6 +98,8 @@ target_compile_definitions(quagga_kernels PUBLIC
 
 quagga_add_simd_kernels(quagga_kernels
   src/cpp/kernels/reduce.inst.cpp
+  src/cpp/kernels/moments.inst.cpp
+  src/cpp/kernels/filter1d.inst.cpp
 )
 
 # --------------------------------------------------------------------------
@@ -103,6 +110,9 @@ nanobind_add_module(
   STABLE_ABI LTO NOMINSIZE
   src/cpp/bindings/module.cpp
   src/cpp/bindings/bind_runtime.cpp
+  src/cpp/bindings/bind_stats.cpp
+  src/cpp/bindings/bind_filters1d.cpp
+  src/cpp/bindings/bind_masks.cpp
 )
 target_link_libraries(_core PRIVATE quagga_kernels)
 install(TARGETS _core LIBRARY DESTINATION quagga)

@@ -25,3 +25,6 @@ src/quagga/_version.py
 
 # benchmarks
 .benchmarks
+
+# clangd
+compile_commands.json

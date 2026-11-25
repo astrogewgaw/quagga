@@ -1,6 +1,6 @@
 """quagga C++ core (nanobind extension). Use the `quagga` package API."""
 
-from typing import Annotated
+from typing import Annotated, overload
 
 import numpy
 from numpy.typing import NDArray
@@ -35,3 +35,97 @@ def simd_set_target(name: str) -> None:
 
 def _simd_sum(x: Annotated[NDArray[numpy.float32], dict(shape=(None,), order='C', device='cpu', writable=False)]) -> float:
     """Sum of a float32 array (double accumulation)."""
+
+@overload
+def moments(x: Annotated[NDArray[numpy.uint8], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, axis: int, ddof: float, nthreads: int) -> tuple: ...
+
+@overload
+def moments(x: Annotated[NDArray[numpy.uint16], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, axis: int, ddof: float, nthreads: int) -> tuple: ...
+
+@overload
+def moments(x: Annotated[NDArray[numpy.float32], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, axis: int, ddof: float, nthreads: int) -> tuple:
+    """(count, mean, var, skew, kurt, lag1|None) along axis."""
+
+@overload
+def quantiles(x: Annotated[NDArray[numpy.uint8], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, axis: int, qs: Annotated[NDArray[numpy.float64], dict(shape=(None,), order='C', device='cpu', writable=False)], nthreads: int) -> Annotated[NDArray[numpy.float64], dict(shape=(None, None))]: ...
+
+@overload
+def quantiles(x: Annotated[NDArray[numpy.uint16], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, axis: int, qs: Annotated[NDArray[numpy.float64], dict(shape=(None,), order='C', device='cpu', writable=False)], nthreads: int) -> Annotated[NDArray[numpy.float64], dict(shape=(None, None))]: ...
+
+@overload
+def quantiles(x: Annotated[NDArray[numpy.float32], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, axis: int, qs: Annotated[NDArray[numpy.float64], dict(shape=(None,), order='C', device='cpu', writable=False)], nthreads: int) -> Annotated[NDArray[numpy.float64], dict(shape=(None, None))]:
+    """Quantiles (sorted qs in [0, 1]) along axis; shape (len(qs), nlanes)."""
+
+@overload
+def mad(x: Annotated[NDArray[numpy.uint8], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, axis: int, scale: float, nthreads: int) -> tuple: ...
+
+@overload
+def mad(x: Annotated[NDArray[numpy.uint16], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, axis: int, scale: float, nthreads: int) -> tuple: ...
+
+@overload
+def mad(x: Annotated[NDArray[numpy.float32], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, axis: int, scale: float, nthreads: int) -> tuple:
+    """(mad * scale, median) along axis."""
+
+@overload
+def decimate(x: Annotated[NDArray[numpy.uint8], dict(shape=(None, None), order='C', device='cpu', writable=False)], axis: int, factor: int, mean: bool, partial: bool, nthreads: int) -> Annotated[NDArray[numpy.float32], dict(shape=(None, None))]: ...
+
+@overload
+def decimate(x: Annotated[NDArray[numpy.uint16], dict(shape=(None, None), order='C', device='cpu', writable=False)], axis: int, factor: int, mean: bool, partial: bool, nthreads: int) -> Annotated[NDArray[numpy.float32], dict(shape=(None, None))]: ...
+
+@overload
+def decimate(x: Annotated[NDArray[numpy.float32], dict(shape=(None, None), order='C', device='cpu', writable=False)], axis: int, factor: int, mean: bool, partial: bool, nthreads: int) -> Annotated[NDArray[numpy.float32], dict(shape=(None, None))]:
+    """Block mean/sum of `factor` samples along axis."""
+
+def savgol_coeffs(window: int, polyorder: int, deriv: int = 0, delta: float = 1.0) -> Annotated[NDArray[numpy.float64], dict(shape=(None,))]:
+    """Savitzky-Golay correlation weights (scipy savgol_coeffs, use='dot')."""
+
+@overload
+def correlate1d(x: Annotated[NDArray[numpy.uint8], dict(shape=(None, None), order='C', device='cpu', writable=False)], axis: int, weights: Annotated[NDArray[numpy.float32], dict(shape=(None,), order='C', device='cpu', writable=False)], mode: str, cval: float, nthreads: int) -> Annotated[NDArray[numpy.float32], dict(shape=(None, None))]: ...
+
+@overload
+def correlate1d(x: Annotated[NDArray[numpy.uint16], dict(shape=(None, None), order='C', device='cpu', writable=False)], axis: int, weights: Annotated[NDArray[numpy.float32], dict(shape=(None,), order='C', device='cpu', writable=False)], mode: str, cval: float, nthreads: int) -> Annotated[NDArray[numpy.float32], dict(shape=(None, None))]: ...
+
+@overload
+def correlate1d(x: Annotated[NDArray[numpy.float32], dict(shape=(None, None), order='C', device='cpu', writable=False)], axis: int, weights: Annotated[NDArray[numpy.float32], dict(shape=(None,), order='C', device='cpu', writable=False)], mode: str, cval: float, nthreads: int) -> Annotated[NDArray[numpy.float32], dict(shape=(None, None))]:
+    """Correlate with 1-D weights along axis (float32 output)."""
+
+@overload
+def running_mean(x: Annotated[NDArray[numpy.uint8], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, axis: int, window: int, mode: str, cval: float, nthreads: int) -> Annotated[NDArray[numpy.float32], dict(shape=(None, None))]: ...
+
+@overload
+def running_mean(x: Annotated[NDArray[numpy.uint16], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, axis: int, window: int, mode: str, cval: float, nthreads: int) -> Annotated[NDArray[numpy.float32], dict(shape=(None, None))]: ...
+
+@overload
+def running_mean(x: Annotated[NDArray[numpy.float32], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, axis: int, window: int, mode: str, cval: float, nthreads: int) -> Annotated[NDArray[numpy.float32], dict(shape=(None, None))]:
+    """NaN/mask-aware running mean along axis (float32 output)."""
+
+@overload
+def running_median(x: Annotated[NDArray[numpy.uint8], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, axis: int, window: int, mode: str, cval: float, nthreads: int) -> Annotated[NDArray[numpy.float32], dict(shape=(None, None))]: ...
+
+@overload
+def running_median(x: Annotated[NDArray[numpy.uint16], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, axis: int, window: int, mode: str, cval: float, nthreads: int) -> Annotated[NDArray[numpy.float32], dict(shape=(None, None))]: ...
+
+@overload
+def running_median(x: Annotated[NDArray[numpy.float32], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, axis: int, window: int, mode: str, cval: float, nthreads: int) -> Annotated[NDArray[numpy.float32], dict(shape=(None, None))]:
+    """NaN/mask-aware running median along axis (float32 output)."""
+
+def dilate(mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)], size_time: int, size_freq: int, nthreads: int) -> Annotated[NDArray[numpy.bool_], dict(shape=(None, None))]:
+    """Binary dilation with a (size_time, size_freq) box."""
+
+@overload
+def fill_masked(x: Annotated[NDArray[numpy.uint8], dict(shape=(None, None), order='C', device='cpu')], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, method: str, value: float, seed: int, nthreads: int) -> int: ...
+
+@overload
+def fill_masked(x: Annotated[NDArray[numpy.uint16], dict(shape=(None, None), order='C', device='cpu')], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, method: str, value: float, seed: int, nthreads: int) -> int: ...
+
+@overload
+def fill_masked(x: Annotated[NDArray[numpy.float32], dict(shape=(None, None), order='C', device='cpu')], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, method: str, value: float, seed: int, nthreads: int) -> int:
+    """
+    Replace flagged (and NaN) samples in place; returns the number replaced.
+    """
+
+def to_uint8(x: Annotated[NDArray[numpy.float32], dict(shape=(None, None), order='C', device='cpu', writable=False)], nan_value: int, nthreads: int) -> Annotated[NDArray[numpy.uint8], dict(shape=(None, None))]:
+    """float32 -> integer with round-half-even and clipping."""
+
+def to_uint16(x: Annotated[NDArray[numpy.float32], dict(shape=(None, None), order='C', device='cpu', writable=False)], nan_value: int, nthreads: int) -> Annotated[NDArray[numpy.uint16], dict(shape=(None, None))]:
+    """float32 -> integer with round-half-even and clipping."""
