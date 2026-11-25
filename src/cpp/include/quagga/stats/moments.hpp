@@ -95,6 +95,66 @@ namespace quagga {
         }
       }
 
+      // Register-blocked main loop: kChunk channels at a time, all rows, with
+      // the 11 running values in local arrays (kept in registers) instead of
+      // memory. Per-channel operation order is the same as the plain loop
+      // below, so results do not depend on the blocking.
+      constexpr index_t kChunk = 16;
+      const index_t wmain = mask ? 0 : (w / kChunk) * kChunk;
+      for (index_t cj = 0; cj < wmain; cj += kChunk) {
+        double ln[kChunk], l1[kChunk], l2[kChunk], l3[kChunk], l4[kChunk], lpn[kChunk], lpp[kChunk],
+            lpa[kChunk], lpb[kChunk], lpd[kChunk], lpw[kChunk], lpv[kChunk];
+        for (index_t k = 0; k < kChunk; ++k) {
+          ln[k] = n_[cj + k];
+          l1[k] = s1[cj + k];
+          l2[k] = s2[cj + k];
+          l3[k] = s3[cj + k];
+          l4[k] = s4[cj + k];
+          lpn[k] = pn[cj + k];
+          lpp[k] = pp[cj + k];
+          lpa[k] = pa[cj + k];
+          lpb[k] = pb[cj + k];
+          lpd[k] = pd[cj + k];
+          lpw[k] = pw[cj + k];
+          lpv[k] = piv[cj + k];
+        }
+        for (index_t i = r0; i < r1; ++i) {
+          const T* QUAGGA_RESTRICT row = x + i * stride + c0 + cj;
+          QUAGGA_SIMD()
+          for (index_t k = 0; k < kChunk; ++k) {
+            const double v = static_cast<double>(row[k]);
+            const bool ok = valid_value(row[k]);
+            const double wt = ok ? 1.0 : 0.0;
+            const double d = ok ? v - lpv[k] : 0.0;
+            const double d2 = d * d;
+            ln[k] += wt;
+            l1[k] += d;
+            l2[k] += d2;
+            l3[k] += d2 * d;
+            l4[k] += d2 * d2;
+            lpn[k] += wt * lpw[k];
+            lpp[k] += d * lpd[k];
+            lpa[k] += d * lpw[k];
+            lpb[k] += lpd[k] * wt;
+            lpd[k] = d;
+            lpw[k] = wt;
+          }
+        }
+        for (index_t k = 0; k < kChunk; ++k) {
+          n_[cj + k] = ln[k];
+          s1[cj + k] = l1[k];
+          s2[cj + k] = l2[k];
+          s3[cj + k] = l3[k];
+          s4[cj + k] = l4[k];
+          pn[cj + k] = lpn[k];
+          pp[cj + k] = lpp[k];
+          pa[cj + k] = lpa[k];
+          pb[cj + k] = lpb[k];
+          pd[cj + k] = lpd[k];
+          pw[cj + k] = lpw[k];
+        }
+      }
+
       for (index_t i = r0; i < r1; ++i) {
         const T* QUAGGA_RESTRICT row = x + i * stride + c0;
         if (mask) {
@@ -120,7 +180,7 @@ namespace quagga {
           }
         } else {
           QUAGGA_SIMD()
-          for (index_t j = 0; j < w; ++j) {
+          for (index_t j = wmain; j < w; ++j) {
             const double v = static_cast<double>(row[j]);
             const bool ok = valid_value(row[j]);
             const double wt = ok ? 1.0 : 0.0;
@@ -287,7 +347,13 @@ namespace quagga {
     }
 
     const index_t nblocks = nr > 0 ? (nr + kBlock - 1) / kBlock : 0;
-    const index_t ntiles = (nc + kTile - 1) / kTile;
+    // Channels accumulate independently, so the tile width only changes the
+    // work split, never the result. Short blocks (few row blocks) get narrower
+    // tiles so every thread has work.
+    index_t tile = kTile;
+    while (tile > 32 && nblocks * ((nc + tile - 1) / tile) < 4 * static_cast<index_t>(nt))
+      tile /= 2;
+    const index_t ntiles = (nc + tile - 1) / tile;
     const index_t per_block = kernels::kColAcc * nc;
     AlignedBuffer<double> partial(static_cast<std::size_t>(nblocks * per_block));
     partial.zero();
@@ -299,7 +365,7 @@ namespace quagga {
       for (index_t task = 0; task < nblocks * ntiles; ++task) {
         const index_t b = task / ntiles, t = task % ntiles;
         const index_t r0 = b * kBlock, r1 = (r0 + kBlock < nr) ? r0 + kBlock : nr;
-        const index_t c0 = t * kTile, c1 = (c0 + kTile < nc) ? c0 + kTile : nc;
+        const index_t c0 = t * tile, c1 = (c0 + tile < nc) ? c0 + tile : nc;
         simd::dispatch(kernels::col_sums<T>{}, x.data, mask, st, r0, r1, c0, c1, pivot.data(),
                        partial.data() + b * per_block, nc, prevd.data(), prevw.data());
       }
