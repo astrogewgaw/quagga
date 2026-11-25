@@ -40,7 +40,10 @@ def test_affine(dtype, out, keep):
     y = np.where(mask, x.astype(np.float64) if keep else 7.0, y)
     assert got.dtype == np.dtype(out)
     if out != "float32":
-        np.testing.assert_array_equal(got, ref.to_int(y, np.dtype(out)))
+        # float32 arithmetic: at ~16000 an ulp is ~1e-3, so compilers that
+        # contract a*x + (r*b + c) differently can flip a few .5 roundings.
+        diff = np.abs(got.astype(np.int64) - ref.to_int(y, np.dtype(out)).astype(np.int64))
+        assert diff.max() <= 1 and (diff != 0).mean() < 0.01
     else:
         np.testing.assert_allclose(got, y, rtol=1e-6, atol=1e-4, equal_nan=True)
 
