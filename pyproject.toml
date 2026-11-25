@@ -65,7 +65,8 @@ markers = [
 build = ["cp310-*", "cp311-*", "cp312-*"]  # cp312 builds the abi3 wheel for 3.12+
 skip = ["*-win32", "*-manylinux_i686", "*-musllinux_i686"]
 test-extras = ["test"]
-test-command = "pytest {project}/tests -q -m 'not reference'"
+# Double quotes: on Windows the command runs through cmd, which ignores ''.
+test-command = 'pytest {project}/tests -q -m "not reference"'
 build-verbosity = 1
 
 [tool.cibuildwheel.linux]
@@ -73,6 +74,7 @@ build-verbosity = 1
 test-environment = { OMP_NUM_THREADS = "2" }
 
 [tool.cibuildwheel.macos]
-# Apple clang has no OpenMP runtime; use Homebrew's libomp (bundled by delocate).
-before-all = "brew install libomp"
-environment = { OpenMP_ROOT = "$(brew --prefix libomp)", MACOSX_DEPLOYMENT_TARGET = "14.0" }
+# Apple clang has no OpenMP runtime. Homebrew's libomp targets the runner's
+# macOS, so use conda-forge's llvm-openmp (macOS 11.0); delocate bundles it.
+before-all = "bash {project}/tools/macos_install_libomp.sh /tmp/quagga-libomp"
+environment = { OpenMP_ROOT = "/tmp/quagga-libomp", MACOSX_DEPLOYMENT_TARGET = "11.0" }
