@@ -72,5 +72,6 @@ namespace quagga::bindings {
   void bind_masks(nb::module_& m);
   void bind_filters(nb::module_& m);
   void bind_sumthreshold(nb::module_& m);
+  void bind_fft(nb::module_& m);
 
 }  // namespace quagga::bindings

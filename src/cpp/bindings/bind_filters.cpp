@@ -47,6 +47,27 @@ namespace quagga::bindings {
       return l;
     }
 
+    template <class T> void bind_subband_mad_t(nb::module_& m) {
+      m.def(
+          "subband_mad",
+          [](CArray2D<const T> x, MaskArg mask, Idx1D limits, double scale, int nthreads) {
+            const std::size_t nr = x.shape(0), nc = x.shape(1);
+            const std::uint8_t* mp = mask_ptr(mask, nr, nc);
+            const std::vector<index_t> l = subband_limits(limits, nc);
+            const std::size_t ns = l.size() - 1;
+            auto mad = new_array<double, 2>({nr, ns}), med = new_array<double, 2>({nr, ns});
+            {
+              nb::gil_scoped_release release;
+              subband_mad(view(x), mp, l.data(), static_cast<index_t>(ns), scale, mad.data(),
+                          med.data(), nthreads);
+            }
+            return nb::make_tuple(mad, med);
+          },
+          nb::arg("x").noconvert(), nb::arg("mask").none().noconvert(),
+          nb::arg("limits").noconvert(), nb::arg("scale"), nb::arg("nthreads"),
+          "(mad * scale, median) per row and subband; shape (nsamples, nsub).");
+    }
+
     template <class T> void bind_filters_t(nb::module_& m) {
       m.def(
           "affine",
@@ -151,24 +172,7 @@ namespace quagga::bindings {
           nb::arg("x").noconvert(), nb::arg("mask").none().noconvert(), nb::arg("r").noconvert(),
           nb::arg("nthreads"), "(slope, intercept) of x[:, j] ~ slope * r + intercept.");
 
-      m.def(
-          "subband_mad",
-          [](CArray2D<const T> x, MaskArg mask, Idx1D limits, double scale, int nthreads) {
-            const std::size_t nr = x.shape(0), nc = x.shape(1);
-            const std::uint8_t* mp = mask_ptr(mask, nr, nc);
-            const std::vector<index_t> l = subband_limits(limits, nc);
-            const std::size_t ns = l.size() - 1;
-            auto mad = new_array<double, 2>({nr, ns}), med = new_array<double, 2>({nr, ns});
-            {
-              nb::gil_scoped_release release;
-              subband_mad(view(x), mp, l.data(), static_cast<index_t>(ns), scale, mad.data(),
-                          med.data(), nthreads);
-            }
-            return nb::make_tuple(mad, med);
-          },
-          nb::arg("x").noconvert(), nb::arg("mask").none().noconvert(),
-          nb::arg("limits").noconvert(), nb::arg("scale"), nb::arg("nthreads"),
-          "(mad * scale, median) per row and subband; shape (nsamples, nsub).");
+      bind_subband_mad_t<T>(m);
 
       m.def(
           "flag_subbands",
@@ -199,6 +203,8 @@ namespace quagga::bindings {
   }  // namespace
 
   void bind_filters(nb::module_& m) {
+    bind_subband_mad_t<double>(m);
+
     m.def(
         "iqrm_mask",
         [](Dbl1D x, index_t radius, double threshold) {
