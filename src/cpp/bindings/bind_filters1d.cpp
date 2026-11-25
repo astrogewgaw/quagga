@@ -1,4 +1,4 @@
-// Bindings: correlate1d, running mean, running median.
+// Bindings: correlate1d, masked_correlate1d, running mean, running median.
 #include <nanobind/stl/string.h>
 
 #include <cstdint>
@@ -69,6 +69,23 @@ namespace quagga::bindings {
           nb::arg("x").noconvert(), nb::arg("mask").none().noconvert(), nb::arg("axis"),
           nb::arg("window"), nb::arg("mode"), nb::arg("cval"), nb::arg("nthreads"),
           "NaN/mask-aware running median along axis (float32 output).");
+
+      m.def(
+          "masked_correlate1d",
+          [](CArray2D<const T> x, MaskArg mask, int axis, CArray1D<const float> w, int nthreads) {
+            const std::uint8_t* mp = mask_ptr(mask, x.shape(0), x.shape(1));
+            check_axis(axis);
+            auto out = new_array<float, 2>({x.shape(0), x.shape(1)});
+            {
+              nb::gil_scoped_release release;
+              masked_correlate1d(view(x), mp, axis, w.data(), static_cast<index_t>(w.shape(0)),
+                                 out.data(), static_cast<index_t>(x.shape(1)), nthreads);
+            }
+            return out;
+          },
+          nb::arg("x").noconvert(), nb::arg("mask").none().noconvert(), nb::arg("axis"),
+          nb::arg("weights").noconvert(), nb::arg("nthreads"),
+          "Normalised correlation over valid samples (NaN where the centre is invalid).");
     }
 
   }  // namespace

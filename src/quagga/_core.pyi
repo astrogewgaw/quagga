@@ -109,6 +109,18 @@ def running_median(x: Annotated[NDArray[numpy.uint16], dict(shape=(None, None), 
 def running_median(x: Annotated[NDArray[numpy.float32], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, axis: int, window: int, mode: str, cval: float, nthreads: int) -> Annotated[NDArray[numpy.float32], dict(shape=(None, None))]:
     """NaN/mask-aware running median along axis (float32 output)."""
 
+@overload
+def masked_correlate1d(x: Annotated[NDArray[numpy.uint8], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, axis: int, weights: Annotated[NDArray[numpy.float32], dict(shape=(None,), order='C', device='cpu', writable=False)], nthreads: int) -> Annotated[NDArray[numpy.float32], dict(shape=(None, None))]: ...
+
+@overload
+def masked_correlate1d(x: Annotated[NDArray[numpy.uint16], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, axis: int, weights: Annotated[NDArray[numpy.float32], dict(shape=(None,), order='C', device='cpu', writable=False)], nthreads: int) -> Annotated[NDArray[numpy.float32], dict(shape=(None, None))]: ...
+
+@overload
+def masked_correlate1d(x: Annotated[NDArray[numpy.float32], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, axis: int, weights: Annotated[NDArray[numpy.float32], dict(shape=(None,), order='C', device='cpu', writable=False)], nthreads: int) -> Annotated[NDArray[numpy.float32], dict(shape=(None, None))]:
+    """
+    Normalised correlation over valid samples (NaN where the centre is invalid).
+    """
+
 def dilate(mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)], size_time: int, size_freq: int, nthreads: int) -> Annotated[NDArray[numpy.bool_], dict(shape=(None, None))]:
     """Binary dilation with a (size_time, size_freq) box."""
 

@@ -33,6 +33,9 @@ __all__ = [
     "running_median",
     "running_mean",
     "correlate1d",
+    "masked_correlate1d",
+    "gaussian_kernel",
+    "gaussian_filter",
     "savgol_coeffs",
     "savgol_filter",
     "decimate",
@@ -166,6 +169,74 @@ def correlate1d(data, weights: Sequence[float] | np.ndarray, axis: int = 0, *,
         raise ValueError("weights must not be empty")
     return _core.correlate1d(x, norm_axis(axis), w, norm_mode(mode), float(cval),
                              norm_threads(nthreads))
+
+
+def masked_correlate1d(data, weights: Sequence[float] | np.ndarray, axis: int = 0, *,
+                       mask=None, nthreads: int | None = None) -> np.ndarray:
+    """Normalised (masked) correlation along an axis (float32).
+
+    ``out[i] = sum_k w[k] v x[i - h + k] / sum_k w[k] v`` with ``h =
+    len(weights) // 2`` and ``v`` = 1 for valid inputs (inside the array, not
+    NaN, not flagged) and 0 otherwise, i.e. flagged samples and the array
+    edges are excluded rather than padded. Outputs whose own sample is
+    invalid (or whose valid weights sum to 0) are NaN.
+    """
+    x = as_dynspec(data)
+    m = as_mask(mask, x.shape)
+    w = np.ascontiguousarray(np.asarray(weights, dtype=np.float32).ravel())
+    if w.size == 0:
+        raise ValueError("weights must not be empty")
+    return _core.masked_correlate1d(x, m, norm_axis(axis), w, norm_threads(nthreads))
+
+
+def gaussian_kernel(sigma: float, size: int | None = None) -> np.ndarray:
+    """Unnormalised Gaussian weights ``exp(-t^2 / (2 sigma^2))`` at integer
+    offsets ``t = -(size // 2) ... size // 2`` (so ``2 * (size // 2) + 1``
+    taps, as jess/SEEK). ``size=None`` uses ``2 * ceil(4 sigma) + 1``."""
+    if sigma <= 0:
+        raise ValueError("sigma must be positive")
+    if size is None:
+        size = 2 * int(np.ceil(4 * sigma)) + 1
+    half = norm_window(size, name="size") // 2
+    t = np.arange(-half, half + 1, dtype=np.float64)
+    return np.exp(-(t**2) / (2.0 * sigma**2))
+
+
+def gaussian_filter(data, sigma: float | tuple[float, float], *,
+                    size: int | tuple[int | None, int | None] | None = None, mask=None,
+                    restore_masked: bool = True, nthreads: int | None = None) -> np.ndarray:
+    """Separable Gaussian smoothing that ignores flagged/NaN samples (float32).
+
+    Smooths along time with ``sigma[0]`` then along frequency with
+    ``sigma[1]`` using :func:`masked_correlate1d` (normalised convolution;
+    edges excluded). A sigma of 0 skips that axis. ``size`` gives the kernel
+    lengths (see :func:`gaussian_kernel`).
+
+    With ``restore_masked`` (default), flagged samples are set to their input
+    values, as jess's SumThreshold ``gaussian_filter`` (after SEEK); otherwise
+    they are NaN. ``gaussian_filter(x, (s_n, s_m), size=(k_n, k_m), mask=m)``
+    equals jess ``gaussian_filter(x, m, kernel_m=k_m, kernel_n=k_n,
+    sigma_m=s_m, sigma_n=s_n)`` for even kernel sizes (jess requires them).
+    """
+    x = as_dynspec(data)
+    m = as_mask(mask, x.shape)
+    sig = (float(sigma), float(sigma)) if np.ndim(sigma) == 0 else tuple(map(float, sigma))
+    sizes = (size, size) if size is None or np.ndim(size) == 0 else tuple(size)
+    nt = norm_threads(nthreads)
+    out = x.astype(np.float32, copy=True)
+    if m is not None:
+        out[m] = np.nan
+    for axis in (0, 1):
+        if sig[axis] < 0:
+            raise ValueError("sigma must be non-negative")
+        if sig[axis] == 0:
+            continue
+        w = gaussian_kernel(sig[axis], sizes[axis]).astype(np.float32)
+        out = _core.masked_correlate1d(out, None, axis, np.ascontiguousarray(w), nt)
+    if restore_masked:
+        bad = np.isnan(out)
+        out[bad] = x[bad]
+    return out
 
 
 def savgol_coeffs(window: int, polyorder: int, deriv: int = 0,
