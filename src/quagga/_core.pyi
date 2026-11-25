@@ -277,3 +277,6 @@ def irfft(f: Annotated[NDArray[numpy.complex64], dict(shape=(None, None), order=
 @overload
 def irfft(f: Annotated[NDArray[numpy.complex128], dict(shape=(None, None), order='C', device='cpu', writable=False)], n: int, axis: int, nthreads: int) -> Annotated[NDArray[numpy.float64], dict(shape=(None, None))]:
     """Inverse real FFT along axis with n outputs (numpy.fft.irfft)."""
+
+def arpls(y: Annotated[NDArray[numpy.float64], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, lam: float, ratio: float, itermax: int, nthreads: int) -> tuple:
+    """arPLS baseline of every row: (fit, iterations per row)."""

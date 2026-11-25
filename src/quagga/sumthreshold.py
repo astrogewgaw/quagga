@@ -10,11 +10,16 @@
 * :func:`dpflgr` — the dpflgr ``rfi_flag`` pipeline: 2-D running-median
   bandpass, running-mean thresholding of ``|x / bandpass - 1|``, occupancy and
   edge flagging.
+* :func:`arpls_st` — ArPLS-SumThreshold (Zeng et al. 2021, after jess
+  ``sum_threasthold_aprls``): arPLS bandpass, band (line) RFI by a 1-D
+  SumThreshold on the bandpass residual, then blob RFI by a 2-D SumThreshold
+  on the data minus the cleaned bandpass, thresholds from :func:`ksigma`.
 * :func:`sumthreshold_pass` — one pass along one axis (the C++ kernel).
 
 References
 ----------
-Offringa, A. R. et al. 2010, MNRAS 405, 155 (SumThreshold).
+Offringa, A. R. et al. 2010, MNRAS 405, 155 (SumThreshold). Zeng, Q. et
+al. 2021, MNRAS 500, 2969 (ArPLS-ST; http://zmtt.bao.ac.cn/GPPS/RFI/).
 Akeret, J. et al. 2017, Astronomy and Computing 18, 35 (SEEK;
 https://github.com/cosmo-ethz/seek). Kania, J. W., jess
 (https://github.com/josephwkania/jess). Price, D. C., dpflgr
@@ -28,10 +33,11 @@ from collections.abc import Sequence
 
 import numpy as np
 
-from . import _core, masks, stats
+from . import _core, fitters, masks, stats
 from ._validate import as_dynspec, as_mask, norm_axis, norm_threads, norm_window
 
-__all__ = ["thresholds", "sumthreshold_pass", "sum_threshold", "seek", "dpflgr"]
+__all__ = ["thresholds", "sumthreshold_pass", "sum_threshold", "seek", "dpflgr", "ksigma",
+           "arpls_st"]
 
 #: Default SEEK / jess Gaussian smoothing: kernel lengths and sigmas along
 #: (time, frequency).
@@ -248,3 +254,105 @@ def dpflgr(data, *, thr_f: float = 0.2, thr_t: float = 0.2, rho: float = 1.5,
         m = masks.flag_edges(m, n_time=int(bp_window_t), n_freq=int(bp_window_f))
     m |= np.isnan(v)
     return m
+
+
+def ksigma(values, bins: int = 50) -> float:
+    """Noise level of ``values`` from a Gaussian fit to their histogram (the
+    "k-sigma" criterion of Zeng et al. 2021; jess ``ksigma``).
+
+    The density histogram (``bins`` bins) is fitted by least squares with a
+    normal density centred on the median; returns its standard deviation.
+    (jess uses ``scipy.optimize.curve_fit`` from ``sigma = 1``; quagga
+    brackets the minimum around the normal-scaled MAD and refines it, which
+    reaches the same minimum without depending on the starting point.)
+    """
+    v = np.asarray(values, dtype=np.float64).ravel()
+    v = v[np.isfinite(v)]
+    if v.size == 0:
+        return float("nan")
+    med = float(np.median(v))
+    h, edges = np.histogram(v, bins=int(bins), density=True)
+    xc = (edges[1:] + edges[:-1]) / 2
+
+    def cost(log_s: float) -> float:
+        sd = np.exp(log_s)
+        g = np.exp(-((xc - med) ** 2) / (2 * sd**2)) / (np.sqrt(2 * np.pi) * sd)
+        return float(np.sum((g - h) ** 2))
+
+    s0 = float(np.median(np.abs(v - med)) * stats.MAD_TO_STD)
+    if not s0 > 0:
+        s0 = float(np.std(v)) or 1.0
+    # Coarse scan in log(sigma), then golden-section refinement.
+    grid = np.log(s0) + np.linspace(-np.log(30.0), np.log(30.0), 121)
+    costs = [cost(g) for g in grid]
+    k = int(np.argmin(costs))
+    lo, hi = grid[max(k - 1, 0)], grid[min(k + 1, grid.size - 1)]
+    phi = (np.sqrt(5) - 1) / 2
+    a, b = lo + (1 - phi) * (hi - lo), lo + phi * (hi - lo)
+    fa, fb = cost(a), cost(b)
+    for _ in range(80):
+        if fa < fb:
+            hi, b, fb = b, a, fa
+            a = lo + (1 - phi) * (hi - lo)
+            fa = cost(a)
+        else:
+            lo, a, fa = a, b, fb
+            b = lo + phi * (hi - lo)
+            fb = cost(b)
+    return float(np.exp((lo + hi) / 2))
+
+
+def _arpls_sumthreshold(x: np.ndarray, chi_1: float, max_pixels: int, nt: int) -> np.ndarray:
+    """jess ``run_sumthreshold_arpls``: one-sided thresholds ``chi_1 /
+    1.5**log2(k)`` for windows ``2**(k-1)``, frequency then time passes (a
+    1-D input is one lane)."""
+    one = x.ndim == 1
+    v = np.ascontiguousarray((x[:, None] if one else x), dtype=np.float64)
+    windows, chis = _seek_thresholds(chi_1, max_pixels)
+    m = np.zeros(v.shape, dtype=np.bool_)
+    for w, chi in zip(windows, chis):
+        if w == 1:
+            m |= v >= chi
+            continue
+        if v.shape[1] != 1:
+            m, _ = _core.sumthreshold_pass(v, m, 1, int(w), float(chi), False, True, nt)
+        m, _ = _core.sumthreshold_pass(v, m, 0, int(w), float(chi), False, True, nt)
+    return m[:, 0] if one else m
+
+
+def arpls_st(data, *, lam: float = 1e5, line_sigma: float = 2.0, blob_sigma: float = 5.0,
+             max_pixels: int = 8, nthreads: int | None = None) -> np.ndarray:
+    """ArPLS-SumThreshold RFI mask (Zeng et al. 2021; jess
+    ``sum_threasthold_aprls``).
+
+    1. Bandpass = mean over time per channel; baseline = arPLS fit
+       (``lam``; :func:`quagga.fitters.arpls`).
+    2. Band (line) RFI: SumThreshold on ``bandpass - baseline`` with first
+       threshold ``line_sigma * ksigma(residual)``; those channels are
+       flagged entirely and their bandpass replaced by the baseline.
+    3. Blob RFI: SumThreshold (frequency then time) on ``data - bandpass``
+       over the remaining channels, first threshold ``blob_sigma *
+       ksigma(...)``.
+
+    Thresholds are one-sided (excess power), windows ``1, 2, 4, ...,
+    2**(max_pixels-2)``. Returns the mask (True = flagged).
+
+    Deviations: jess estimates the blob noise level from the wrong axis
+    (rows indexed by channel numbers); quagga uses the unflagged channels.
+    jess solves arPLS in float32 by default; quagga in float64.
+    """
+    x = as_dynspec(data)
+    nt = norm_threads(nthreads)
+    bp = stats.moments(x, axis=0, nthreads=nthreads).mean
+    base = fitters.arpls(bp, lam, nthreads=nthreads)
+    resid = bp - base
+    line = _arpls_sumthreshold(resid, line_sigma * ksigma(resid), max_pixels, nt)
+    bp = np.where(line, base, bp)
+    valid = np.flatnonzero(~line)
+    out = np.zeros(x.shape, dtype=np.bool_)
+    if valid.size:
+        blob = x[:, valid].astype(np.float64) - bp[valid]
+        sig = ksigma(blob)
+        out[:, valid] = _arpls_sumthreshold(blob, blob_sigma * sig, max_pixels, nt)
+    out[:, line] = True
+    return out

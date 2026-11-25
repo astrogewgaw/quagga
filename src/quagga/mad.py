@@ -22,6 +22,7 @@ from .replace import to_dtype
 __all__ = [
     "Cleaned",
     "subband_limits",
+    "mad_spectra",
     "mad_spectra_flat",
     "mad_time",
     "mad_time_cutter",
@@ -145,6 +146,82 @@ def mad_spectra_flat(data, chans_per_subband: int = 256, sigma: float = 3.0, *,
 
 
 # ------------------------------------------------------------------ MAD time
+def mad_spectra(data, chans_per_subband: int = 256, sigma: float = 3.0, *,
+                chans_per_fit: int = 50, fitter="poly", return_same_dtype: bool = True,
+                mask=None, nthreads: int | None = None) -> Cleaned:
+    """Per-sample MAD outliers around a fitted bandpass, replaced by a
+    clean refit (jess ``mad_spectra``; keeps the bandpass shape, unlike
+    :func:`mad_spectra_flat`).
+
+    In each subband of ``chans_per_subband`` channels:
+
+    1. Fit the per-channel median over time with ``fitter`` (a name or
+       callable, see :mod:`quagga.fitters`; ``chans_per_fit``).
+    2. For every time sample, flag ``|d - median(d)| > sigma * MAD(d)``
+       (normal-scaled) with ``d = x - fit`` across the subband's channels.
+    3. Refit the per-channel median of the unflagged samples and replace
+       flagged samples by it (if that fit raises, the first fit is used).
+
+    Samples flagged in ``mask`` (or NaN) are excluded from the statistics
+    and replaced as well. Computed in float64. Returns the data (input dtype
+    if ``return_same_dtype``, rounding and clipping integers; else float32)
+    and the mask. Deviations: jess truncates the replacement values of
+    integer input (quagga rounds) and modifies its input in place; for a
+    channel flagged at every sample jess feeds the refit an undefined median
+    (0), quagga the first fit's value there.
+    """
+    from .fitters import get_fitter
+
+    x = as_dynspec(data)
+    m0 = as_mask(mask, x.shape)
+    nt = norm_threads(nthreads)
+    fit_fn = get_fitter(fitter)
+    nr, nc = x.shape
+    out = x.astype(np.float64)
+    flags = np.zeros(x.shape, bool)
+    limits = subband_limits(nc, chans_per_subband)
+    for c0, c1 in zip(limits[:-1], limits[1:]):
+        sub = out[:, c0:c1]
+        bad0 = ~np.isfinite(sub) if m0 is None else (m0[:, c0:c1] | ~np.isfinite(sub))
+        med0 = _masked_median0(sub, bad0, None)
+        fit = fit_fn(med0, chans_per_fit=int(chans_per_fit))
+        diff = np.ascontiguousarray(sub - fit)
+        mads, meds = _core.subband_mad(diff, bad0 if bad0.any() else None,
+                                       np.array([0, c1 - c0], np.int64), stats.MAD_TO_STD, nt)
+        cut, med = sigma * mads[:, 0], meds[:, 0]
+        with np.errstate(invalid="ignore"):
+            fl = (np.abs(diff - med[:, None]) > cut[:, None]) | bad0
+        try:
+            clean = fit_fn(_masked_median0(sub, fl, fit), chans_per_fit=int(chans_per_fit))
+        except Exception:  # noqa: BLE001 - as jess: fall back to the first fit
+            clean = fit
+        out[:, c0:c1] = np.where(fl, clean, sub)
+        flags[:, c0:c1] = fl
+    if return_same_dtype and x.dtype.kind == "u":
+        res = to_dtype(out.astype(np.float32), x.dtype, nthreads=nthreads)
+    elif return_same_dtype:
+        res = out.astype(x.dtype)
+    else:
+        res = out.astype(np.float32)
+    return Cleaned(res, flags)
+
+
+def _masked_median0(a: np.ndarray, bad: np.ndarray, fallback) -> np.ndarray:
+    """Per-column median of the unflagged values; columns with none take
+    ``fallback`` (or the plain median when ``fallback`` is None)."""
+    if not bad.any():
+        return np.median(a, axis=0)
+    v = np.where(bad, np.nan, a)
+    with np.errstate(all="ignore"):
+        import warnings
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            med = np.nanmedian(v, axis=0)
+    fb = np.median(a, axis=0) if fallback is None else fallback
+    return np.where(np.isnan(med), fb, med)
+
+
 def _frames(n: int, frame: int):
     f = norm_window(frame, name="frame")
     return [(s, min(n, s + f)) for s in range(0, n, f)]
