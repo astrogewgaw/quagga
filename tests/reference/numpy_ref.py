@@ -444,3 +444,45 @@ def dpflgr(x, thr_f=0.2, thr_t=0.2, rho=1.5, bp_f=16, bp_t=16, max_frac_f=0.5,
         out[:bp_t] = out[-bp_t:] = True
         out[:, :bp_f] = out[:, -bp_f:] = True
     return out | np.isnan(v)
+
+
+# ------------------------------------------------------------------ Phase 4
+def median_filter_1d(v, size, mode="mirror"):
+    """Brute-force ndimage-style running median: window [i - size//2,
+    i + size - 1 - size//2], element of rank size // 2."""
+    v = np.asarray(v, dtype=np.float64)
+    n = len(v)
+    h = size // 2
+
+    def idx(k):
+        if mode == "mirror":
+            period = 2 * (n - 1) if n > 1 else 1
+            k = k % period
+            return k if k < n else period - k
+        if mode == "reflect":
+            period = 2 * n
+            k = k % period
+            return k if k < n else period - 1 - k
+        if mode == "nearest":
+            return min(max(k, 0), n - 1)
+        return k % n
+
+    out = np.empty(n)
+    for i in range(n):
+        w = np.sort([v[idx(k)] for k in range(i - h, i + size - h)])
+        out[i] = w[h]
+    return out
+
+
+def block_skew_kurt(x, limits, mask=None):
+    """Biased skew and excess kurtosis per block (rows) and channel."""
+    xf = np.where(valid_mask(x, mask), x.astype(np.float64), np.nan)
+    sk, ku = [], []
+    for b0, b1 in zip(limits[:-1], limits[1:]):
+        blk = xf[b0:b1]
+        mu = np.nanmean(blk, axis=0)
+        d = blk - mu
+        m2 = np.nanmean(d**2, axis=0)
+        sk.append(np.nanmean(d**3, axis=0) / m2**1.5)
+        ku.append(np.nanmean(d**4, axis=0) / m2**2 - 3)
+    return np.array(sk), np.array(ku)
