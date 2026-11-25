@@ -366,3 +366,81 @@ def iqrm_mask(x, radius, threshold):
         if cast[a] < rec[b]:
             mask[b] = True
     return mask
+
+
+# ------------------------------------------------------------------ Phase 3
+def sumthreshold_pass(x, mask, axis, window, chi, absolute=False, skip_last=False):
+    """Direct SumThreshold pass: every window [s, s + window) along ``axis``
+    whose unflagged (and non-NaN) samples sum above chi * count is flagged."""
+    xf = np.moveaxis(x.astype(np.float64), axis, -1)
+    m = np.moveaxis(mask.astype(bool), axis, -1)
+    out = m.copy()
+    n = xf.shape[-1]
+    nwin = n - window + 1 - (1 if skip_last else 0)
+    for lane in range(xf.shape[0]):
+        valid = ~m[lane] & ~np.isnan(xf[lane])
+        v = np.where(valid, xf[lane], 0.0)
+        for s in range(max(nwin, 0)):
+            tot = v[s:s + window].sum()
+            cnt = valid[s:s + window].sum()
+            if (abs(tot) if absolute else tot) > chi * cnt:
+                out[lane, s:s + window] = True
+    return np.moveaxis(out, -1, axis)
+
+
+def sir_lane(m, eta):
+    """Brute-force SIR: flag every interval whose flagged fraction >= 1 - eta."""
+    n = len(m)
+    out = m.astype(bool).copy()
+    f = np.concatenate([[0], np.cumsum(m)])
+    for a in range(n):
+        for b in range(a + 1, n + 1):
+            if f[b] - f[a] - (1 - eta) * (b - a) >= -1e-9:
+                out[a:b] = True
+    return out
+
+
+def sir(mask, eta, axis):
+    m = np.moveaxis(mask.astype(bool), axis, -1)
+    out = np.stack([sir_lane(lane, eta) for lane in m])
+    return np.moveaxis(out, -1, axis)
+
+
+def truncated_mean(x, window, axis):
+    """Centred running mean, windows truncated at the edges (NaN ignored)."""
+    import warnings
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        return np.nanmean(windows(x, window, axis, "constant", np.nan), axis=-1)
+
+
+def dpflgr(x, thr_f=0.2, thr_t=0.2, rho=1.5, bp_f=16, bp_t=16, max_frac_f=0.5,
+           max_frac_t=0.5, scales=(1, 2, 4, 8, 16, 32), edges=True):
+    """dpflgr ``rfi_flag`` as documented in quagga.sumthreshold.dpflgr."""
+    def odd(w):
+        return w - 1 if w % 2 == 0 else w
+
+    v = x.astype(np.float32).astype(np.float64)
+    bp = running_median(v, odd(bp_f), 1, "constant", 0.0)
+    bp = running_median(bp, odd(bp_t), 0, "constant", 0.0)
+    with np.errstate(all="ignore"):
+        y = v / bp
+    m = (np.abs(y - 1) >= min(thr_f, thr_t)) | ~np.isfinite(y)
+    y[m] = 1 + np.sqrt(thr_f * thr_t)
+    for s in scales:
+        if s == 1:
+            continue
+        tf, tt = thr_f / rho ** np.log2(s), thr_t / rho ** np.log2(s)
+        w = odd(s)
+        mf = truncated_mean(y, w, 1) if w > 1 else y
+        mt = truncated_mean(y, w, 0) if w > 1 else y
+        m |= (np.abs(mf - 1) >= tf) | (np.abs(mt - 1) >= tt)
+        y[m] = 1 + np.sqrt(tf * tt)
+    out = m.copy()
+    out[m.mean(axis=1) > max_frac_t, :] = True
+    out[:, m.mean(axis=0) > max_frac_f] = True
+    if edges:
+        out[:bp_t] = out[-bp_t:] = True
+        out[:, :bp_f] = out[:, -bp_f:] = True
+    return out | np.isnan(v)
