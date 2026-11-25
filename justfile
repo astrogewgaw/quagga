@@ -38,6 +38,7 @@ default:
 @uninstall: && clean
     echo "Uninstalling {{pkg}}..."
     pip uninstall {{pkg}}
+    rm -rf build/
     rm -rf src/{{pkg}}.egg-info
     rm -rf src/{{pkg}}/_version.py
 
