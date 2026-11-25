@@ -1,0 +1,42 @@
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(Path(__file__).parent))
+
+import quagga  # noqa: E402
+from synth import DynSpec  # noqa: E402
+
+# Shapes chosen to hit SIMD/block remainders: not multiples of 8/16/64.
+ODD_SHAPES = [(1, 1), (7, 13), (129, 67), (1000, 333)]
+
+
+@pytest.fixture
+def rng() -> np.random.Generator:
+    return np.random.default_rng(20261125)
+
+
+@pytest.fixture
+def dynspec() -> DynSpec:
+    """1024 x 256 noise with one of every RFI type injected."""
+    spec = DynSpec.noise(1024, 256, seed=7)
+    spec.narrowband([20, 21, 22])
+    spec.narrowband([100], samples=slice(300, 340))
+    spec.impulse([50, 51, 700])
+    spec.drifting(start_chan=150, drift=0.05, samples=slice(200, 600))
+    spec.periodic([200], period=32.0)
+    spec.dropout([900])  # last: a dropout overrides everything in its row
+    return spec
+
+
+@pytest.fixture(params=quagga.build_info()["simd_available"])
+def simd_target(request):
+    """Run a test once per SIMD target supported by this CPU."""
+    previous = quagga.get_simd_target()
+    quagga.set_simd_target(request.param)
+    yield request.param
+    quagga.set_simd_target(previous)
