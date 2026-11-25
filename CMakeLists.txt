@@ -113,6 +113,7 @@ nanobind_add_module(
   src/cpp/bindings/bind_stats.cpp
   src/cpp/bindings/bind_filters1d.cpp
   src/cpp/bindings/bind_masks.cpp
+  src/cpp/bindings/bind_filters.cpp
 )
 target_link_libraries(_core PRIVATE quagga_kernels)
 install(TARGETS _core LIBRARY DESTINATION quagga)

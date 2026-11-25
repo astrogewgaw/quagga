@@ -43,6 +43,11 @@ namespace quagga::bindings {
     return {a.data(), static_cast<index_t>(a.shape(0)), static_cast<index_t>(a.shape(1))};
   }
 
+  // View of an array allocated with new_array.
+  template <class T> View2D<T> view_mut(NumpyArray<T, 2>& a) {
+    return {a.data(), static_cast<index_t>(a.shape(0)), static_cast<index_t>(a.shape(1))};
+  }
+
   // Mask pointer (nullptr for None) after checking the shape matches.
   inline const std::uint8_t* mask_ptr(const MaskArg& mask, std::size_t rows, std::size_t cols) {
     if (!mask.is_valid()) return nullptr;
@@ -65,5 +70,6 @@ namespace quagga::bindings {
   void bind_stats(nb::module_& m);
   void bind_filters1d(nb::module_& m);
   void bind_masks(nb::module_& m);
+  void bind_filters(nb::module_& m);
 
 }  // namespace quagga::bindings
