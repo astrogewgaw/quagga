@@ -127,3 +127,97 @@ def test_savgol_validation():
         stats.running_median(np.zeros((3, 3), np.float32), 0)
     with pytest.raises(ValueError):
         stats.running_median(np.zeros((3, 3), np.float32), 3, mode="interp")
+
+
+@pytest.mark.parametrize("axis", [0, 1])
+@pytest.mark.parametrize("window", [2, 7, 64, 255])
+@pytest.mark.parametrize("spread", ["sparse", "clustered"])
+def test_running_median_uint16_histogram(axis, window, spread):
+    # Values spanning the full 16-bit range exercise the coarse-bucket skips;
+    # clustered values exercise the fine bins within one bucket.
+    rng = np.random.default_rng(window)
+    if spread == "sparse":
+        x = rng.integers(0, 65536, size=(300, 37), dtype=np.uint16)
+        x[::7] = 65535
+        x[::11] = 0
+    else:
+        x = (30000 + rng.integers(0, 40, size=(300, 37))).astype(np.uint16)
+    mask = rng.random(x.shape) < 0.1
+    for mode, cval in [("reflect", 0.0), ("constant", 65535.0), ("constant", 0.5)]:
+        got = stats.running_median(x, window, axis, mode=mode, cval=cval, mask=mask)
+        assert_close(got, ref.running_median(x, window, axis, mode, cval, mask=mask), 0, 0)
+
+
+@pytest.mark.parametrize("dtype", DTYPES)
+def test_running_median_time_tiles_match_lanes(dtype):
+    # Axis-0 (tiled) and axis-1 (per-lane) paths must agree on transposed data.
+    x = make((500, 150), dtype, nan_frac=0.02)
+    a = stats.running_median(x, 21, axis=0)
+    b = stats.running_median(np.ascontiguousarray(x.T), 21, axis=1).T
+    np.testing.assert_array_equal(a, b)
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.uint8, np.uint16])
+@pytest.mark.parametrize("axis", [0, 1])
+@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize("window", [3, 4, 16, 65, 100, 301])
+def test_running_median_rank_path(dtype, axis, mode, window):
+    """Windows large enough for the rank transform (float data, or integer
+    data with a non-integer constant), including windows longer than the
+    lane, where edge handling repeats samples many times."""
+    rng = np.random.default_rng(window)
+    x = make((120, 97), dtype, seed=window, nan_frac=0.03)
+    x[rng.random(x.shape) < 0.02] = x.flat[0]  # ties
+    mask = rng.random(x.shape) < 0.1
+    cval = 2.5
+    got = stats.running_median(x, window, axis, mode=mode, cval=cval, mask=mask)
+    expected = ref.running_median(x, window, axis, mode, cval, mask=mask)
+    # Integer data: medians are exact (.5 steps); float: float32 rounding.
+    tol = 0 if np.dtype(dtype).kind == "u" else 1e-6
+    assert_close(got, expected, tol, tol)
+
+
+# ------------------------------------------------- masked correlate / Gaussian
+@pytest.mark.parametrize("dtype", DTYPES)
+@pytest.mark.parametrize("axis", [0, 1])
+@pytest.mark.parametrize("nw", [1, 4, 9, 300])
+def test_masked_correlate1d(simd_target, dtype, axis, nw):
+    x = make((150, 530), dtype, nan_frac=0.02)
+    mask = np.random.default_rng(nw).random(x.shape) < 0.15
+    w = np.exp(-np.linspace(-2, 2, nw) ** 2)
+    got = stats.masked_correlate1d(x, w, axis, mask=mask)
+    assert_close(got, ref.masked_correlate1d(x, w, axis, mask), 1e-5, 1e-4)
+
+
+def test_masked_correlate1d_thread_invariant():
+    x = make((2000, 900), np.float32, nan_frac=0.01)
+    w = np.ones(7)
+    for axis in (0, 1):
+        np.testing.assert_array_equal(stats.masked_correlate1d(x, w, axis, nthreads=1),
+                                      stats.masked_correlate1d(x, w, axis, nthreads=6))
+
+
+@pytest.mark.parametrize("sizes,sigmas", [((20, 40), (0.5, 0.5)), ((10, 6), (3.0, 1.5)),
+                                          ((4, 2), (1.0, 1.0))])
+def test_gaussian_filter_matches_seek(sizes, sigmas):
+    x = make((60, 45), np.float32)
+    mask = np.random.default_rng(0).random(x.shape) < 0.1
+    got = stats.gaussian_filter(x, sigmas, size=sizes, mask=mask)
+    expected = ref.seek_gaussian_filter(x, mask, sizes[0], sizes[1], sigmas[0], sigmas[1])
+    assert_close(got, expected, 1e-5, 1e-5)
+
+
+def test_gaussian_filter_options():
+    x = make((40, 30), np.float32)
+    mask = np.zeros(x.shape, bool)
+    mask[5, 5] = True
+    assert np.isnan(stats.gaussian_filter(x, 1.0, mask=mask, restore_masked=False)[5, 5])
+    # sigma 0 on an axis leaves that axis untouched
+    only_time = stats.gaussian_filter(x, (2.0, 0.0))
+    assert_close(only_time, stats.masked_correlate1d(x, stats.gaussian_kernel(2.0), 0), 1e-6,
+                 1e-6)
+    # smoothing a constant gives the constant (normalised convolution)
+    c = np.full((30, 20), 7.0, np.float32)
+    assert_close(stats.gaussian_filter(c, (3.0, 2.0)), c, 1e-6, 1e-6)
+    with pytest.raises(ValueError):
+        stats.gaussian_kernel(0)

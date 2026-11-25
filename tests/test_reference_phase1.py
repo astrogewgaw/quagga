@@ -121,3 +121,12 @@ def test_to_dtype_vs_jess():
     x[0, :4] = [0.5, 1.5, 2.5, 255.5]
     np.testing.assert_array_equal(replace.to_dtype(x, np.uint8),
                                   jess_calc.to_dtype(x.copy(), np.uint8))
+
+
+def test_gaussian_filter_vs_jess():
+    st = pytest.importorskip("jess._sumthreshold_utils")
+    x = data(np.float32, shape=(200, 128)).astype(np.float64)
+    mask = np.random.default_rng(4).random(x.shape) < 0.05
+    expected = st.gaussian_filter(x, mask, kernel_m=40, kernel_n=20, sigma_m=0.5, sigma_n=0.5)
+    got = stats.gaussian_filter(x.astype(np.float32), (0.5, 0.5), size=(20, 40), mask=mask)
+    close(got, expected, 1e-5, 1e-5)

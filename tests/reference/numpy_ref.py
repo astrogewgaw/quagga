@@ -146,3 +146,48 @@ def dilate(mask: np.ndarray, st: int, sf: int) -> np.ndarray:
             src[r0:r1, c0:c1] = m[r0 + di:r1 + di, c0 + dj:c1 + dj]
             out |= src
     return out
+
+
+def masked_correlate1d(x, weights, axis, mask=None):
+    """Normalised correlation over valid samples; edges excluded; NaN where
+    the centre sample is invalid."""
+    xf = x.astype(np.float64)
+    valid = valid_mask(x, mask)
+    xf = np.where(valid, xf, np.nan)
+    w = np.asarray(weights, dtype=np.float64)
+    win = windows(xf, len(w), axis, "constant", np.nan)
+    v = ~np.isnan(win)
+    num = np.where(v, win, 0.0) @ w
+    den = v.astype(np.float64) @ w
+    with np.errstate(all="ignore"):
+        out = num / den
+    out[~valid | (den <= 0)] = np.nan
+    return out
+
+
+def seek_gaussian_filter(x, mask, kernel_n, kernel_m, sigma_n, sigma_m):
+    """Direct transcription of jess/SEEK ``gaussian_filter`` (even kernels)."""
+    xf = x.astype(np.float64)
+    nr, nc = x.shape
+    hn, hm = kernel_n // 2, kernel_m // 2
+    k0 = np.exp(-np.arange(-hn, hn + 1) ** 2 / (2 * sigma_n**2))
+    k1 = np.exp(-np.arange(-hm, hm + 1) ** 2 / (2 * sigma_m**2))
+    good = ~mask
+    f1 = np.zeros_like(xf)
+    for i in range(nr):
+        lo, hi = max(0, i - hn), min(nr, i + hn + 1)
+        kk = k0[lo - (i - hn):hi - (i - hn)][:, None]
+        num = (good[lo:hi] * xf[lo:hi] * kk).sum(axis=0)
+        den = (good[lo:hi] * kk).sum(axis=0)
+        with np.errstate(all="ignore"):
+            f1[i] = np.where(mask[i], 0.0, num / den)
+    f2 = np.zeros_like(xf)
+    for j in range(nc):
+        lo, hi = max(0, j - hm), min(nc, j + hm + 1)
+        kk = k1[lo - (j - hm):hi - (j - hm)][None, :]
+        num = (good[:, lo:hi] * f1[:, lo:hi] * kk).sum(axis=1)
+        den = (good[:, lo:hi] * kk).sum(axis=1)
+        with np.errstate(all="ignore"):
+            f2[:, j] = np.where(mask[:, j], 0.0, num / den)
+    f2[mask] = xf[mask]
+    return f2
