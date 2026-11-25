@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 
-from . import _core, baseline, flag, mad, masks, replace, stats, stripe
+from . import _core, baseline, flag, mad, masks, replace, stats, stripe, sumthreshold
 from ._runtime import (
     build_info,
     get_simd_target,
@@ -22,6 +22,7 @@ __all__ = [
     "replace",
     "stats",
     "stripe",
+    "sumthreshold",
     "build_info",
     "get_simd_target",
     "set_simd_target",

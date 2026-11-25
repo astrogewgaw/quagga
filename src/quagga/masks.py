@@ -7,7 +7,7 @@ import numpy as np
 from . import _core
 from ._validate import norm_threads, norm_window
 
-__all__ = ["dilate", "flag_occupancy", "flag_edges", "occupancy"]
+__all__ = ["dilate", "flag_occupancy", "flag_edges", "occupancy", "sir"]
 
 
 def dilate(mask, size: int | tuple[int, int] = 3, *, nthreads: int | None = None) -> np.ndarray:
@@ -59,3 +59,30 @@ def flag_edges(mask, n_time: int = 0, n_freq: int = 0) -> np.ndarray:
         out[:, :n_freq] = True
         out[:, -n_freq:] = True
     return out
+
+
+def sir(mask, eta: float = 0.2, axis: int | str = "both", *,
+        nthreads: int | None = None) -> np.ndarray:
+    """Scale-invariant rank (SIR) operator (Offringa, van de Gronde & Roerdink
+    2012, A&A 539, A95).
+
+    Along each lane, a sample is flagged when it lies in some interval whose
+    flagged fraction is at least ``1 - eta``. This grows flagged regions in
+    proportion to their size and fills gaps between nearby flags; ``eta = 0``
+    leaves the mask unchanged and larger ``eta`` is more aggressive (0.2 is
+    AOFlagger's default). Linear time per lane.
+
+    ``axis`` is 0 (time), 1 (frequency) or ``"both"``, which ORs the two
+    single-axis results of the *input* mask (as AOFlagger). Returns a new mask.
+    """
+    m = np.ascontiguousarray(np.asarray(mask, dtype=np.bool_))
+    if m.ndim != 2:
+        raise ValueError(f"mask must be 2-D; got shape {m.shape}")
+    nt = norm_threads(nthreads)
+    if axis == "both":
+        return _core.sir(m, float(eta), 0, nt) | _core.sir(m, float(eta), 1, nt)
+    if axis in (0, -2):
+        return _core.sir(m, float(eta), 0, nt)
+    if axis in (1, -1):
+        return _core.sir(m, float(eta), 1, nt)
+    raise ValueError(f"axis must be 0, 1 or 'both'; got {axis!r}")

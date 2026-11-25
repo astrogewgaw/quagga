@@ -229,3 +229,15 @@ def flag_subbands(x: Annotated[NDArray[numpy.uint16], dict(shape=(None, None), o
 @overload
 def flag_subbands(x: Annotated[NDArray[numpy.float32], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, limits: Annotated[NDArray[numpy.int64], dict(shape=(None,), order='C', device='cpu', writable=False)], center: Annotated[NDArray[numpy.float64], dict(shape=(None, None), order='C', device='cpu', writable=False)], cut: Annotated[NDArray[numpy.float64], dict(shape=(None, None), order='C', device='cpu', writable=False)], two_sided: bool, nthreads: int) -> tuple:
     """(mask | outliers, number newly flagged)."""
+
+@overload
+def sumthreshold_pass(x: Annotated[NDArray[numpy.float32], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)], axis: int, window: int, chi: float, absolute: bool, skip_last: bool, nthreads: int) -> tuple: ...
+
+@overload
+def sumthreshold_pass(x: Annotated[NDArray[numpy.float64], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)], axis: int, window: int, chi: float, absolute: bool, skip_last: bool, nthreads: int) -> tuple:
+    """
+    One SumThreshold pass: (mask | windows whose unflagged sum > chi * count, number newly flagged).
+    """
+
+def sir(mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)], eta: float, axis: int, nthreads: int) -> Annotated[NDArray[numpy.bool_], dict(shape=(None, None))]:
+    """Scale-invariant rank operator along one axis."""
