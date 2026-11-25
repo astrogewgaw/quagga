@@ -70,3 +70,14 @@ def test_dilate_3x3(benchmark):
 def test_fill_noise(benchmark, spot):
     m = np.random.default_rng(0).random(spot.shape) < 0.05
     benchmark(replace.fill, spot, m, "noise")
+
+
+def test_gaussian_filter_masked(benchmark, spot):
+    # jess SumThreshold defaults: 21 x 41 taps, sigma 0.5 (time) / 0.5 (freq).
+    m = np.random.default_rng(0).random(spot.shape) < 0.05
+    benchmark(stats.gaussian_filter, spot, (0.5, 0.5), size=(20, 40), mask=m)
+
+
+@pytest.mark.parametrize("window", [7, 101, 1001])
+def test_running_median_time_windows(benchmark, spot, window):
+    benchmark.pedantic(stats.running_median, args=(spot, window, 0), rounds=3, iterations=1)
