@@ -142,6 +142,19 @@ def to_uint8(x: Annotated[NDArray[numpy.float32], dict(shape=(None, None), order
 def to_uint16(x: Annotated[NDArray[numpy.float32], dict(shape=(None, None), order='C', device='cpu', writable=False)], nan_value: int, nthreads: int) -> Annotated[NDArray[numpy.uint16], dict(shape=(None, None))]:
     """float32 -> integer with round-half-even and clipping."""
 
+@overload
+def subband_mad(x: Annotated[NDArray[numpy.float64], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, limits: Annotated[NDArray[numpy.int64], dict(shape=(None,), order='C', device='cpu', writable=False)], scale: float, nthreads: int) -> tuple: ...
+
+@overload
+def subband_mad(x: Annotated[NDArray[numpy.uint8], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, limits: Annotated[NDArray[numpy.int64], dict(shape=(None,), order='C', device='cpu', writable=False)], scale: float, nthreads: int) -> tuple: ...
+
+@overload
+def subband_mad(x: Annotated[NDArray[numpy.uint16], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, limits: Annotated[NDArray[numpy.int64], dict(shape=(None,), order='C', device='cpu', writable=False)], scale: float, nthreads: int) -> tuple: ...
+
+@overload
+def subband_mad(x: Annotated[NDArray[numpy.float32], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, limits: Annotated[NDArray[numpy.int64], dict(shape=(None,), order='C', device='cpu', writable=False)], scale: float, nthreads: int) -> tuple:
+    """(mad * scale, median) per row and subband; shape (nsamples, nsub)."""
+
 def iqrm_mask(x: Annotated[NDArray[numpy.float64], dict(shape=(None,), order='C', device='cpu', writable=False)], radius: int, threshold: float) -> Annotated[NDArray[numpy.bool_], dict(shape=(None,))]:
     """IQRM outlier mask of a 1-D statistic (NaN = known bad)."""
 
@@ -211,16 +224,6 @@ def regress_columns(x: Annotated[NDArray[numpy.float32], dict(shape=(None, None)
     """(slope, intercept) of x[:, j] ~ slope * r + intercept."""
 
 @overload
-def subband_mad(x: Annotated[NDArray[numpy.uint8], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, limits: Annotated[NDArray[numpy.int64], dict(shape=(None,), order='C', device='cpu', writable=False)], scale: float, nthreads: int) -> tuple: ...
-
-@overload
-def subband_mad(x: Annotated[NDArray[numpy.uint16], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, limits: Annotated[NDArray[numpy.int64], dict(shape=(None,), order='C', device='cpu', writable=False)], scale: float, nthreads: int) -> tuple: ...
-
-@overload
-def subband_mad(x: Annotated[NDArray[numpy.float32], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, limits: Annotated[NDArray[numpy.int64], dict(shape=(None,), order='C', device='cpu', writable=False)], scale: float, nthreads: int) -> tuple:
-    """(mad * scale, median) per row and subband; shape (nsamples, nsub)."""
-
-@overload
 def flag_subbands(x: Annotated[NDArray[numpy.uint8], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, limits: Annotated[NDArray[numpy.int64], dict(shape=(None,), order='C', device='cpu', writable=False)], center: Annotated[NDArray[numpy.float64], dict(shape=(None, None), order='C', device='cpu', writable=False)], cut: Annotated[NDArray[numpy.float64], dict(shape=(None, None), order='C', device='cpu', writable=False)], two_sided: bool, nthreads: int) -> tuple: ...
 
 @overload
@@ -241,3 +244,36 @@ def sumthreshold_pass(x: Annotated[NDArray[numpy.float64], dict(shape=(None, Non
 
 def sir(mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)], eta: float, axis: int, nthreads: int) -> Annotated[NDArray[numpy.bool_], dict(shape=(None, None))]:
     """Scale-invariant rank operator along one axis."""
+
+@overload
+def rfft32(x: Annotated[NDArray[numpy.uint8], dict(shape=(None, None), order='C', device='cpu', writable=False)], axis: int, nthreads: int) -> Annotated[NDArray[numpy.complex64], dict(shape=(None, None))]: ...
+
+@overload
+def rfft32(x: Annotated[NDArray[numpy.uint16], dict(shape=(None, None), order='C', device='cpu', writable=False)], axis: int, nthreads: int) -> Annotated[NDArray[numpy.complex64], dict(shape=(None, None))]: ...
+
+@overload
+def rfft32(x: Annotated[NDArray[numpy.float32], dict(shape=(None, None), order='C', device='cpu', writable=False)], axis: int, nthreads: int) -> Annotated[NDArray[numpy.complex64], dict(shape=(None, None))]: ...
+
+@overload
+def rfft32(x: Annotated[NDArray[numpy.float64], dict(shape=(None, None), order='C', device='cpu', writable=False)], axis: int, nthreads: int) -> Annotated[NDArray[numpy.complex64], dict(shape=(None, None))]:
+    """Real FFT of every lane along axis (numpy.fft.rfft)."""
+
+@overload
+def rfft64(x: Annotated[NDArray[numpy.uint8], dict(shape=(None, None), order='C', device='cpu', writable=False)], axis: int, nthreads: int) -> Annotated[NDArray[numpy.complex128], dict(shape=(None, None))]: ...
+
+@overload
+def rfft64(x: Annotated[NDArray[numpy.uint16], dict(shape=(None, None), order='C', device='cpu', writable=False)], axis: int, nthreads: int) -> Annotated[NDArray[numpy.complex128], dict(shape=(None, None))]: ...
+
+@overload
+def rfft64(x: Annotated[NDArray[numpy.float32], dict(shape=(None, None), order='C', device='cpu', writable=False)], axis: int, nthreads: int) -> Annotated[NDArray[numpy.complex128], dict(shape=(None, None))]: ...
+
+@overload
+def rfft64(x: Annotated[NDArray[numpy.float64], dict(shape=(None, None), order='C', device='cpu', writable=False)], axis: int, nthreads: int) -> Annotated[NDArray[numpy.complex128], dict(shape=(None, None))]:
+    """Real FFT of every lane along axis (numpy.fft.rfft)."""
+
+@overload
+def irfft(f: Annotated[NDArray[numpy.complex64], dict(shape=(None, None), order='C', device='cpu', writable=False)], n: int, axis: int, nthreads: int) -> Annotated[NDArray[numpy.float32], dict(shape=(None, None))]: ...
+
+@overload
+def irfft(f: Annotated[NDArray[numpy.complex128], dict(shape=(None, None), order='C', device='cpu', writable=False)], n: int, axis: int, nthreads: int) -> Annotated[NDArray[numpy.float64], dict(shape=(None, None))]:
+    """Inverse real FFT along axis with n outputs (numpy.fft.irfft)."""

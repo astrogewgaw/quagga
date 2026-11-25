@@ -27,6 +27,8 @@ __all__ = [
     "mad_time_cutter",
     "sad_time",
     "sad_spectra",
+    "TimeSeries",
+    "iterative_mad",
 ]
 
 
@@ -97,9 +99,11 @@ def mad_spectra_flat(data, chans_per_subband: int = 256, sigma: float = 3.0, *,
        (minus their median).
 
     Returns the data (input dtype if ``return_same_dtype``, else float32) and
-    the mask. Deviation: jess propagates NaNs (a sample containing NaN is
+    the mask. Deviations: jess propagates NaNs (a sample containing NaN is
     never flagged); quagga ignores NaN and ``mask``-ed samples in the
-    statistics.
+    statistics. With ``no_time_detrend``, a time sample flagged in every
+    channel has no offset to add back; jess then turns the whole output into
+    NaN, quagga leaves that sample at ``flatten_to``.
     """
     x = as_dynspec(data)
     m0 = as_mask(mask, x.shape)
@@ -132,7 +136,9 @@ def mad_spectra_flat(data, chans_per_subband: int = 256, sigma: float = 3.0, *,
     if no_time_detrend:
         # Add the removed per-sample offsets back to every sample (flagged too).
         ts = ts0.astype(np.float64) + ts1 + ts2
-        r = (ts - np.median(ts)).astype(np.float32)
+        # A fully flagged sample has no offset (NaN): leave it at flatten_to.
+        ok = np.isfinite(ts)
+        r = np.where(ok, ts - (np.median(ts[ok]) if ok.any() else 0.0), 0.0).astype(np.float32)
         _core.affine_inplace(flat, None, None, np.ones(x.shape[1], np.float32), None, r, False,
                              0.0, nt)
     return Cleaned(_result_dtype(x, flat, return_same_dtype, nthreads), m2)
@@ -279,3 +285,75 @@ def sad_spectra(data, frame: int = 128, window: int = 65, sigma: float = 3.0, *,
     if x.dtype != np.float32:
         y = to_dtype(y, x.dtype, nthreads=nthreads)
     return Cleaned(y, clipped)
+
+
+class TimeSeries(NamedTuple):
+    """A cleaned, frequency-collapsed time series and the summed flagged
+    fractions of the cleaning stages (jess reports their sum)."""
+
+    series: np.ndarray
+    flagged_fraction: float
+
+
+def _decimate_channels(x: np.ndarray, factor: int, nthreads) -> np.ndarray:
+    """jess ``decimate(freq_factor=factor, backend=partial(mean, pad="reflect"))``:
+    subtract each channel's median over time, average ``factor`` adjacent
+    channels (padding the band to a multiple of ``factor`` by reflection split
+    between both ends), subtract each new channel's median again."""
+    x = x - stats.median(x, axis=0, nthreads=nthreads)
+    nc = x.shape[1]
+    pad = -nc % factor
+    if pad:
+        x = np.pad(x, [(0, 0), ((pad + 1) // 2, pad // 2)], mode="reflect")
+    y = stats.decimate(np.ascontiguousarray(x, dtype=np.float32), factor, axis=1, op="mean",
+                       nthreads=nthreads)
+    return y - stats.median(y, axis=0, nthreads=nthreads)
+
+
+def iterative_mad(data, factor: int, sigma: float = 4.0, *, time_median_size: int = 64,
+                  chans_per_subband: int = 256, flatten_to: float = 64,
+                  filter_weight_args: dict | None = None, nthreads: int | None = None
+                  ) -> TimeSeries:
+    """Clean a block in stages and collapse it to a time series (jess
+    ``iterative_mad``).
+
+    1. Drop channels that :func:`quagga.channels.filter_weights` (with
+       ``filter_weight_args``) gives zero weight; ``filter_weight_args=False``
+       keeps every channel. (jess always applies it.)
+    2. :func:`mad_spectra_flat` (``sigma``, ``time_median_size``, no time
+       detrend), then :func:`quagga.fft.fft_mad` (``sigma``,
+       ``time_median_size // 2``).
+    3. While more than ``factor**2`` channels remain: subtract each
+       channel's median, average ``factor`` adjacent channels
+       (reflect-padding the band), subtract the medians again, divide
+       ``chans_per_subband`` by ``factor``, and run :func:`mad_spectra_flat`
+       again.
+    4. Return the mean over the remaining channels.
+    """
+    from .channels import filter_weights
+    from .fft import fft_mad
+
+    f = norm_window(factor, name="factor")
+    if f < 2:
+        raise ValueError("factor must be >= 2")
+    x = as_dynspec(data)
+    if filter_weight_args is not False:
+        good = filter_weights(x, smooth_sigma=0, nthreads=nthreads, **(filter_weight_args or {}))
+        x = np.ascontiguousarray(x[:, np.asarray(good, dtype=bool)])
+    first = mad_spectra_flat(x, sigma=sigma, time_median_size=time_median_size,
+                             return_same_dtype=False, no_time_detrend=True, nthreads=nthreads)
+    total = first.flagged_fraction
+    fm = fft_mad(first.data, sigma=sigma, time_median_size=time_median_size // 2,
+                 return_same_dtype=False, nthreads=nthreads)
+    total += 2 * float(fm.mask.mean()) if fm.mask.size else 0.0
+    y = fm.data
+    cps = float(chans_per_subband)
+    while y.shape[1] > f * f:
+        y = _decimate_channels(y, f, nthreads)
+        cps = float(np.around(cps / f))
+        step = mad_spectra_flat(y, max(int(cps), 1), sigma, flatten_to=flatten_to,
+                                time_median_size=time_median_size, return_same_dtype=False,
+                                no_time_detrend=True, nthreads=nthreads)
+        total += step.flagged_fraction
+        y = step.data
+    return TimeSeries(y.astype(np.float64).mean(axis=1), total)

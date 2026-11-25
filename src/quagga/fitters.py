@@ -16,7 +16,8 @@ from numpy.lib.stride_tricks import sliding_window_view
 
 from ._validate import norm_window
 
-__all__ = ["median_fitter", "median_filter_1d", "get_fitter", "FITTERS"]
+__all__ = ["median_fitter", "median_filter_1d", "poly_fitter", "cheb_fitter", "get_fitter",
+           "FITTERS"]
 
 
 def _as_1d(values, name: str = "bandpass") -> np.ndarray:
@@ -65,10 +66,49 @@ def median_fitter(bandpass, chans_per_fit: int = 19, iterations: int = 1) -> np.
     return fit
 
 
+def _clipped_refit(bandpass, chans_per_fit: int, mask_sigma: float, fit_fn) -> np.ndarray:
+    """Fit, drop channels more than ``mask_sigma`` normal-scaled MADs from the
+    median residual, refit (jess ``poly_fitter`` / ``cheb_fitter``)."""
+    bp = _as_1d(bandpass)
+    chans = np.arange(bp.size, dtype=np.float64)
+    order = bp.size // norm_window(chans_per_fit, name="chans_per_fit")
+    first = fit_fn(chans, bp, order)
+    diff = bp - first(chans)
+    med = np.median(diff)
+    std = np.median(np.abs(diff - med)) * _MAD_TO_STD
+    if not std > 0:
+        return first(chans)
+    keep = np.abs(diff - med) < mask_sigma * std
+    return fit_fn(chans[keep], bp[keep], order)(chans)
+
+
+_MAD_TO_STD = 1.482602218505602
+
+
+def poly_fitter(bandpass, chans_per_fit: int = 200, mask_sigma: float = 6.0) -> np.ndarray:
+    """Least-squares polynomial of order ``len // chans_per_fit``, refitted
+    without channels more than ``mask_sigma`` normal-scaled MADs from the
+    median residual (jess ``poly_fitter``; ``numpy.polyfit``)."""
+    return _clipped_refit(bandpass, chans_per_fit, mask_sigma,
+                          lambda c, v, k: np.poly1d(np.polyfit(c, v, k)))
+
+
+def cheb_fitter(bandpass, chans_per_fit: int = 100, mask_sigma: float = 6.0) -> np.ndarray:
+    """Chebyshev series of order ``len // chans_per_fit`` with one round of
+    outlier clipping (jess ``cheb_fitter``; ``numpy.polynomial.Chebyshev
+    .fit``). Better conditioned than :func:`poly_fitter` at high orders."""
+    return _clipped_refit(bandpass, chans_per_fit, mask_sigma,
+                          lambda c, v, k: np.polynomial.Chebyshev.fit(c, v, k))
+
+
 #: Registered fitters by name.
 FITTERS: dict[str, Callable[..., np.ndarray]] = {
     "median": median_fitter,
     "median_fitter": median_fitter,
+    "poly": poly_fitter,
+    "poly_fitter": poly_fitter,
+    "cheb": cheb_fitter,
+    "cheb_fitter": cheb_fitter,
 }
 
 
