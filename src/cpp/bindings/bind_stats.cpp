@@ -25,7 +25,7 @@ namespace quagga::bindings {
                  var = new_array<double, 1>({n}), skew = new_array<double, 1>({n}),
                  kurt = new_array<double, 1>({n}), lag1 = new_array<double, 1>({n});
             MomentsOut o{count.data(), mean.data(), var.data(),
-                         skew.data(),  kurt.data(), axis == 0 ? lag1.data() : nullptr};
+                         skew.data(),  kurt.data(), lag1.data()};
             {
               nb::gil_scoped_release release;
               if (axis == 0) {
@@ -34,12 +34,10 @@ namespace quagga::bindings {
                 row_moments(view(x), mp, ddof, o, nthreads);
               }
             }
-            return nb::make_tuple(count, mean, var, skew, kurt,
-                                  axis == 0 ? nb::object(nb::cast(lag1)) : nb::none());
+            return nb::make_tuple(count, mean, var, skew, kurt, lag1);
           },
           nb::arg("x").noconvert(), nb::arg("mask").none().noconvert(), nb::arg("axis"),
-          nb::arg("ddof"), nb::arg("nthreads"),
-          "(count, mean, var, skew, kurt, lag1|None) along axis.");
+          nb::arg("ddof"), nb::arg("nthreads"), "(count, mean, var, skew, kurt, lag1) along axis.");
 
       m.def(
           "quantiles",

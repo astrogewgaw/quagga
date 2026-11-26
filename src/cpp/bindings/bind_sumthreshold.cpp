@@ -17,7 +17,7 @@ namespace quagga::bindings {
       m.def(
           "sumthreshold_pass",
           [](CArray2D<const T> x, CArray2D<const bool> mask, int axis, index_t window, double chi,
-             bool absolute, bool skip_last, int nthreads) {
+             bool absolute, int nthreads) {
             const std::size_t nr = x.shape(0), nc = x.shape(1);
             if (mask.shape(0) != nr || mask.shape(1) != nc)
               throw std::invalid_argument("mask shape does not match data");
@@ -25,7 +25,7 @@ namespace quagga::bindings {
             std::int64_t added = 0;
             {
               nb::gil_scoped_release release;
-              SumThresholdOptions o{window, chi, absolute, skip_last};
+              SumThresholdOptions o{window, chi, absolute};
               added = sumthreshold_pass(view(x), mask_view(mask).data,
                                         reinterpret_cast<std::uint8_t*>(out.data()),
                                         check_axis(axis), o, nthreads);
@@ -33,7 +33,7 @@ namespace quagga::bindings {
             return nb::make_tuple(out, added);
           },
           nb::arg("x").noconvert(), nb::arg("mask").noconvert(), nb::arg("axis"), nb::arg("window"),
-          nb::arg("chi"), nb::arg("absolute"), nb::arg("skip_last"), nb::arg("nthreads"),
+          nb::arg("chi"), nb::arg("absolute"), nb::arg("nthreads"),
           "One SumThreshold pass: (mask | windows whose unflagged sum > chi * count, number "
           "newly flagged).");
     }

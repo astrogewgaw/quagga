@@ -9,16 +9,12 @@
 // SEEK / jess (`_sumthreshold`), which compares `sum > chi * count`; with
 // `absolute` the comparison is `|sum| > chi * count` (AOFlagger style).
 //
-// SEEK and jess never test the last window of a lane (its check happens just
-// before the loop ends); `skip_last` reproduces that.
-//
 // Window sums are accumulated in double, adding the incoming sample before
-// removing the outgoing one, as jess. Along frequency each row is one running
-// sum (bit-identical to jess for double input). Along time the rows are split
-// into fixed blocks (max(512, 8 * window) rows) that each start a fresh sum,
-// so the pass parallelises and stays independent of the thread count; it
-// matches jess exactly when nsamples fits in one block and otherwise differs
-// only by rounding of the running sums.
+// removing the outgoing one. Along a row (axis 1: time, for (nchans,
+// nsamples) data) each row is one running sum. Along columns (axis 0:
+// frequency) the rows are split into fixed blocks (max(512, 8 * window) rows)
+// that each start a fresh sum, so the pass parallelises over row blocks and
+// column tiles and stays independent of the thread count.
 #pragma once
 
 #ifdef QUAGGA_ARCH
@@ -43,7 +39,6 @@ namespace quagga {
     index_t window = 1;
     double chi = 0;
     bool absolute = false;
-    bool skip_last = false;
   };
 
   namespace detail {
@@ -56,8 +51,7 @@ namespace quagga {
 
     // Number of windows tested along a lane of length n.
     inline index_t st_nwin(index_t n, const SumThresholdOptions& o) {
-      index_t nw = n - o.window + 1;
-      if (o.skip_last) --nw;
+      const index_t nw = n - o.window + 1;
       return nw > 0 ? nw : 0;
     }
 
@@ -94,10 +88,10 @@ namespace quagga {
       }
     }
 
-    // Along time for output rows [b0, b1) and channels [c0, c0 + tw). The
+    // Along columns for output rows [b0, b1) and columns [c0, c0 + tw). The
     // window sums start fresh at row s0 = max(0, b0 - w + 1), so the rows of
     // a block depend only on the block, not on how blocks are scheduled.
-    // Branch-free so the channel loop vectorises; `r` counts the rows still
+    // Branch-free so the column loop vectorises; `r` counts the rows still
     // to flag after a hit.
     template <bool Absolute, class T>
     void st_time_block(View2D<const T> x, const std::uint8_t* in, std::uint8_t* out, index_t b0,
@@ -157,7 +151,7 @@ namespace quagga {
 
   }  // namespace detail
 
-  // One SumThreshold pass along `axis` (0 = time, 1 = frequency). `out` gets
+  // One SumThreshold pass along `axis` (0 = down columns, 1 = along rows). `out` gets
   // in | (flags found by this pass); it must not alias `in`. Returns the
   // number of newly flagged samples.
   template <class T>
@@ -174,7 +168,7 @@ namespace quagga {
       for (index_t i = 0; i < nr; ++i)
         detail::st_lane(x.row(i), 1, in + i * nc, out + i * nc, 1, nc, o);
     } else {
-      // Along time: fixed blocks of output rows x tiles of channels. Each
+      // Down columns: fixed blocks of output rows x tiles of columns. Each
       // block re-sums its first window, so results do not depend on the
       // thread count (but differ from one running sum over the whole lane
       // by rounding).
@@ -239,7 +233,7 @@ namespace quagga {
 
   }  // namespace detail
 
-  // Scale-invariant rank operator along `axis` (0 = time, 1 = frequency). The
+  // Scale-invariant rank operator along `axis` (0 = down columns, 1 = along rows). The
   // output flags every sample covered by an interval whose flagged fraction is
   // at least 1 - eta (eta = 0 leaves the mask unchanged, eta = 1 flags
   // everything once any sample is flagged). O(n) per lane.
@@ -263,7 +257,7 @@ namespace quagga {
           detail::sir_lane(m.row(i), 1, out + i * nc, nc, eta, buf.data());
       }
     } else {
-      // Gather a tile of channels into contiguous lanes, then run each lane.
+      // Gather a tile of columns into contiguous lanes, then run each lane.
       constexpr index_t kTile = 64;
       const index_t ntiles = (nc + kTile - 1) / kTile;
       QUAGGA_OMP(parallel num_threads(nt))

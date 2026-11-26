@@ -28,8 +28,9 @@ def pytest_collection_modifyitems(config, items):
             item.add_marker(skip)
 
 
-# Shapes chosen to hit SIMD/block remainders: not multiples of 8/16/64.
-ODD_SHAPES = [(1, 1), (7, 13), (129, 67), (1000, 333)]
+# (nchans, nsamples) shapes chosen to hit SIMD/block remainders: not
+# multiples of 8/16/64.
+ODD_SHAPES = [(1, 1), (13, 7), (67, 129), (333, 1000)]
 
 
 @pytest.fixture
@@ -39,8 +40,8 @@ def rng() -> np.random.Generator:
 
 @pytest.fixture
 def dynspec() -> DynSpec:
-    """1024 x 256 noise with one of every RFI type injected."""
-    spec = DynSpec.noise(1024, 256, seed=7)
+    """256 channels x 1024 samples of noise with one of every RFI type."""
+    spec = DynSpec.noise(256, 1024, seed=7)
     spec.narrowband([20, 21, 22])
     spec.narrowband([100], samples=slice(300, 340))
     spec.impulse([50, 51, 700])

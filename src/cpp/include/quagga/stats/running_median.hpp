@@ -14,8 +14,9 @@
 //    the window becomes a set of distinct ranks held in a bitset, and the
 //    median pointer moves by word-level bit scans (64 ranks per operation).
 //  * float, small windows: sorted window with binary-search insert/erase.
-// Along time (axis 0) each task owns a tile of channels and reads the input
-// row by row, so memory access is contiguous.
+// Down columns (axis 0) each task owns a tile of columns and reads the input
+// row by row, so memory access is contiguous. Along rows (axis 1: time, for
+// (nchans, nsamples) data) each lane is contiguous already.
 #pragma once
 
 #ifdef QUAGGA_ARCH
@@ -420,7 +421,7 @@ namespace quagga {
       }
     }
 
-    // Integer histogram path, axis 0: a tile of channels, one window each,
+    // Integer histogram path, axis 0: a tile of columns, one window each,
     // fed row by row.
     template <class Window, class T> void hist_cols(View2D<const T> x, const std::uint8_t* mask,
                                                     index_t nw, Edge edge, int cval, float* out,
@@ -515,7 +516,7 @@ namespace quagga {
       return;
     }
 
-    // axis 0: gather a tile of channels row by row (contiguous reads), run
+    // axis 0: gather a tile of columns row by row (contiguous reads), run
     // each lane, scatter the results back row by row.
     const index_t nr = x.rows, nc = x.cols;
     constexpr index_t kTile = 16;

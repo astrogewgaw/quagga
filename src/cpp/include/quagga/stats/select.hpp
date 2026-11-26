@@ -99,9 +99,9 @@ namespace quagga {
     }
 
     // Visit every lane along `axis` with its valid values gathered into a
-    // contiguous double buffer: fn(lane_index, buf, n). axis 0 = per channel (over
-    // time), axis 1 = per sample (over channels). Columns are gathered in tiles of
-    // kTile channels to keep the strided reads cache-friendly.
+    // contiguous double buffer: fn(lane_index, buf, n). axis 0 = per column (over
+    // rows), axis 1 = per row (over columns). Columns are gathered in tiles of
+    // kTile columns to keep the strided reads cache-friendly.
     template <class T, class Fn> void for_each_lane(View2D<const T> x, const std::uint8_t* mask,
                                                     int axis, int nthreads, Fn&& fn) {
       const int nt = resolve_threads(nthreads);

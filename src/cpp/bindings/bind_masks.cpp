@@ -50,19 +50,19 @@ namespace quagga::bindings {
   void bind_masks(nb::module_& m) {
     m.def(
         "dilate",
-        [](CArray2D<const bool> mask, index_t size_t_, index_t size_f, int nthreads) {
+        [](CArray2D<const bool> mask, index_t size_r, index_t size_c, int nthreads) {
           auto out = new_array<bool, 2>({mask.shape(0), mask.shape(1)});
           View2D<const std::uint8_t> v{reinterpret_cast<const std::uint8_t*>(mask.data()),
                                        static_cast<index_t>(mask.shape(0)),
                                        static_cast<index_t>(mask.shape(1))};
           {
             nb::gil_scoped_release release;
-            dilate(v, size_t_, size_f, reinterpret_cast<std::uint8_t*>(out.data()), nthreads);
+            dilate(v, size_r, size_c, reinterpret_cast<std::uint8_t*>(out.data()), nthreads);
           }
           return out;
         },
-        nb::arg("mask").noconvert(), nb::arg("size_time"), nb::arg("size_freq"),
-        nb::arg("nthreads"), "Binary dilation with a (size_time, size_freq) box.");
+        nb::arg("mask").noconvert(), nb::arg("size_rows"), nb::arg("size_cols"),
+        nb::arg("nthreads"), "Binary dilation with a (size_rows, size_cols) box.");
 
     bind_fill_t<std::uint8_t>(m);
     bind_fill_t<std::uint16_t>(m);

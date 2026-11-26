@@ -202,7 +202,8 @@ def test_masked_correlate1d_thread_invariant():
 def test_gaussian_filter_matches_seek(sizes, sigmas):
     x = make((60, 45), np.float32)
     mask = np.random.default_rng(0).random(x.shape) < 0.1
-    got = stats.gaussian_filter(x, sigmas, size=sizes, mask=mask)
+    # The SEEK oracle is time-major (time first); quagga takes (nchans, nsamples).
+    got = stats.gaussian_filter(x.T, sigmas[::-1], size=sizes[::-1], mask=mask.T).T
     expected = ref.seek_gaussian_filter(x, mask, sizes[0], sizes[1], sigmas[0], sigmas[1])
     assert_close(got, expected, 1e-5, 1e-5)
 
@@ -213,8 +214,8 @@ def test_gaussian_filter_options():
     mask[5, 5] = True
     assert np.isnan(stats.gaussian_filter(x, 1.0, mask=mask, restore_masked=False)[5, 5])
     # sigma 0 on an axis leaves that axis untouched
-    only_time = stats.gaussian_filter(x, (2.0, 0.0))
-    assert_close(only_time, stats.masked_correlate1d(x, stats.gaussian_kernel(2.0), 0), 1e-6,
+    only_freq = stats.gaussian_filter(x, (2.0, 0.0))
+    assert_close(only_freq, stats.masked_correlate1d(x, stats.gaussian_kernel(2.0), 0), 1e-6,
                  1e-6)
     # smoothing a constant gives the constant (normalised convolution)
     c = np.full((30, 20), 7.0, np.float32)

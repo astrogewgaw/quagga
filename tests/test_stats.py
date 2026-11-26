@@ -45,10 +45,7 @@ def test_moments_vs_numpy(simd_target, dtype, axis, use_mask):
     assert_close(got.var, var, 1e-9, 1e-9)
     assert_close(got.skew, skew, 1e-7, 1e-7)
     assert_close(got.kurt, kurt, 1e-7, 1e-7)
-    if axis == 0:
-        assert_close(got.lag1, lag1, 1e-7, 1e-7)
-    else:
-        assert got.lag1 is None
+    assert_close(got.lag1, lag1, 1e-7, 1e-7)
 
 
 @pytest.mark.parametrize("shape", ODD_SHAPES)
@@ -63,15 +60,15 @@ def test_moments_odd_shapes(shape):
 
 def test_moments_large_offset_is_stable():
     # Pivoting keeps precision when the mean dwarfs the spread.
-    x = (1e6 + np.random.default_rng(0).standard_normal((5000, 8))).astype(np.float32)
+    x = (1e6 + np.random.default_rng(0).standard_normal((8, 5000))).astype(np.float32)
     got = stats.moments(x)
-    assert_close(got.var, x.astype(np.float64).var(axis=0), 1e-6, 0)
+    assert_close(got.var, x.astype(np.float64).var(axis=1), 1e-6, 0)
 
 
 def test_moments_constant_and_empty_lanes():
-    x = np.full((100, 4), 7, dtype=np.uint8)
+    x = np.full((4, 100), 7, dtype=np.uint8)
     mask = np.zeros(x.shape, bool)
-    mask[:, 3] = True
+    mask[3] = True
     got = stats.moments(x, mask=mask)
     assert_close(got.mean, [7, 7, 7, np.nan])
     assert_close(got.var, [0, 0, 0, np.nan])
@@ -81,9 +78,9 @@ def test_moments_constant_and_empty_lanes():
 
 def test_lag1_detects_correlation():
     rng = np.random.default_rng(3)
-    white = rng.standard_normal((20000, 1))
-    smooth = np.convolve(white[:, 0], np.ones(4) / 4, mode="same")[:, None]
-    x = np.hstack([white, smooth]).astype(np.float32)
+    white = rng.standard_normal(20000)
+    smooth = np.convolve(white, np.ones(4) / 4, mode="same")
+    x = np.stack([white, smooth]).astype(np.float32)
     lag1 = stats.moments(x).lag1
     assert abs(lag1[0]) < 0.03
     assert lag1[1] == pytest.approx(0.75, abs=0.03)
@@ -95,8 +92,7 @@ def test_moments_thread_invariant(axis):
     a = stats.moments(x, axis, nthreads=1)
     b = stats.moments(x, axis, nthreads=7)
     for fa, fb in zip(a, b):
-        if fa is not None:
-            np.testing.assert_array_equal(fa, fb)
+        np.testing.assert_array_equal(fa, fb)
 
 
 # ---------------------------------------------------------- order statistics
@@ -114,12 +110,12 @@ def test_quantiles_vs_numpy(dtype, axis, use_mask):
 
 @pytest.mark.parametrize("n", [1, 2, 3, 4, 10, 11])
 def test_median_even_and_odd(n):
-    x = np.arange(n, dtype=np.float32)[::-1].reshape(n, 1).copy()
+    x = np.arange(n, dtype=np.float32)[::-1].reshape(1, n).copy()
     assert stats.median(x)[0] == np.median(x)
 
 
 def test_quantile_scalar_and_validation():
-    x = make((50, 5), np.float32)
+    x = make((5, 50), np.float32)
     assert stats.quantile(x, 0.3).shape == (5,)
     assert stats.quantile(x, [0.3]).shape == (1, 5)
     with pytest.raises(ValueError):
@@ -138,15 +134,15 @@ def test_mad_and_iqr(axis):
 
 
 def test_mad_normal_scale_estimates_std():
-    x = np.random.default_rng(0).normal(0, 3, (200000, 1)).astype(np.float32)
+    x = np.random.default_rng(0).normal(0, 3, (1, 200000)).astype(np.float32)
     assert stats.mad(x, scale="normal")[0] == pytest.approx(3, rel=0.01)
     assert stats.iqr(x, scale="normal")[0] == pytest.approx(3, rel=0.01)
 
 
 def test_all_flagged_lane_is_nan():
-    x = make((20, 3), np.float32)
+    x = make((3, 20), np.float32)
     mask = np.zeros(x.shape, bool)
-    mask[:, 1] = True
+    mask[1] = True
     assert np.isnan(stats.median(x, mask=mask)[1])
     assert np.isnan(stats.mad(x, mask=mask)[1])
 
@@ -171,9 +167,9 @@ def test_decimate(dtype, axis, remainder, op):
     assert_close(got, expected, 1e-6, 1e-4)
 
 
-def test_decimate_matches_jess_reshape_semantics():
-    x = make((64, 32), np.float32)
-    expected = x.reshape(16, 4, 32).mean(axis=1)
+def test_decimate_matches_reshape_mean():
+    x = make((32, 64), np.float32)
+    expected = x.reshape(32, 16, 4).mean(axis=2)
     assert_close(stats.decimate(x, 4), expected, 1e-6, 1e-6)
 
 
@@ -185,7 +181,7 @@ def test_rejects_non_2d():
 
 def test_converts_other_dtypes_to_float32():
     x = np.arange(12, dtype=np.int64).reshape(4, 3)
-    assert_close(stats.moments(x).mean, x.mean(axis=0))
+    assert_close(stats.moments(x).mean, x.mean(axis=1))
 
 
 def test_mask_shape_mismatch():

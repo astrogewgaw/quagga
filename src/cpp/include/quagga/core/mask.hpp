@@ -12,23 +12,23 @@
 
 namespace quagga {
 
-  // Binary dilation with a (size_t x size_f) rectangle of ones, i.e.
-  // scipy.ndimage.binary_dilation(mask, np.ones((size_t, size_f))). Separable:
-  // a sliding count along time, then along frequency. Pixels outside the array
-  // count as unflagged. For a structure of length s along an axis, output i is
-  // set if any input in [i - (s - 1 - s/2), i + s/2] is set (scipy's convention,
-  // which mirrors the structure; identical for odd s).
-  inline void dilate(View2D<const std::uint8_t> m, index_t size_t_, index_t size_f,
+  // Binary dilation with a (size_r x size_c) rectangle of ones, i.e.
+  // scipy.ndimage.binary_dilation(mask, np.ones((size_r, size_c))). Separable:
+  // a sliding count along rows (vectorised across columns), then along columns. Pixels outside the
+  // array count as unflagged. For a structure of length s along an axis, output i is set if any
+  // input in [i - (s - 1 - s/2), i + s/2] is set (scipy's convention, which mirrors the structure;
+  // identical for odd s).
+  inline void dilate(View2D<const std::uint8_t> m, index_t size_r, index_t size_c,
                      std::uint8_t* out, int nthreads = 0) {
-    if (size_t_ < 1 || size_f < 1) throw std::invalid_argument("structure sizes must be >= 1");
+    if (size_r < 1 || size_c < 1) throw std::invalid_argument("structure sizes must be >= 1");
     const index_t nr = m.rows, nc = m.cols;
     if (nr == 0 || nc == 0) return;
     const int nt = resolve_threads(nthreads);
-    const index_t lo_t = size_t_ - 1 - size_t_ / 2, hi_t = size_t_ / 2;
-    const index_t lo_f = size_f - 1 - size_f / 2, hi_f = size_f / 2;
+    const index_t lo_t = size_r - 1 - size_r / 2, hi_t = size_r / 2;
+    const index_t lo_f = size_c - 1 - size_c / 2, hi_f = size_c / 2;
 
-    // Pass 1 (time): tmp[i, j] = any(m[i-lo_t .. i+hi_t, j]). Count per column
-    // over a sliding window; vectorises across channels.
+    // Pass 1 (rows): tmp[i, j] = any(m[i-lo_t .. i+hi_t, j]). Count per column
+    // over a sliding window; vectorises across columns.
     AlignedBuffer<std::uint8_t> tmp(static_cast<std::size_t>(nr * nc));
     constexpr index_t kTile = 1024;
     const index_t ntiles = (nc + kTile - 1) / kTile;
@@ -61,7 +61,7 @@ namespace quagga {
       }
     }
 
-    // Pass 2 (frequency): out[i, j] = any(tmp[i, j-lo_f .. j+hi_f]).
+    // Pass 2 (columns): out[i, j] = any(tmp[i, j-lo_f .. j+hi_f]).
     QUAGGA_OMP_PARALLEL_FOR(num_threads(nt) schedule(static))
     for (index_t i = 0; i < nr; ++i) {
       const std::uint8_t* r = tmp.data() + i * nc;
