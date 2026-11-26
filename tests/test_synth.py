@@ -9,7 +9,7 @@ from synth import DynSpec, recall_precision
 
 
 def test_noise_is_clean_and_gaussian():
-    spec = DynSpec.noise(4096, 64, seed=1)
+    spec = DynSpec.noise(64, 4096, seed=1)
     assert not spec.mask.any()
     assert abs(spec.data.mean()) < 0.01
     assert abs(spec.data.std() - 1.0) < 0.01
@@ -17,19 +17,19 @@ def test_noise_is_clean_and_gaussian():
 
 def test_injectors_mark_truth(dynspec):
     m = dynspec.mask
-    assert m[:, 20:23].all()                 # persistent narrowband
-    assert m[300:340, 100].all()             # bursty narrowband
-    assert not m[:300, 100].any() or m[:300, 100].sum() < 300
-    assert m[[50, 51, 700], :].all()         # impulses
-    assert m[900].all()                      # dropout
-    assert np.ptp(dynspec.data[900]) == 0    # zero variance
-    assert m[:, 200].all()                   # periodic
-    assert m[200:600].any(axis=1).all()      # drifting present in every row
+    assert m[20:23].all()                    # persistent narrowband
+    assert m[100, 300:340].all()             # bursty narrowband
+    assert not m[100, :300].any() or m[100, :300].sum() < 300
+    assert m[:, [50, 51, 700]].all()         # impulses
+    assert m[:, 900].all()                   # dropout
+    assert np.ptp(dynspec.data[:, 900]) == 0  # zero variance
+    assert m[200].all()                      # periodic
+    assert m[:, 200:600].any(axis=0).all()   # drifting present in every sample
 
 
 def test_seed_reproducible():
-    a = DynSpec.noise(64, 32, seed=3).narrowband([5]).data
-    b = DynSpec.noise(64, 32, seed=3).narrowband([5]).data
+    a = DynSpec.noise(32, 64, seed=3).narrowband([5]).data
+    b = DynSpec.noise(32, 64, seed=3).narrowband([5]).data
     np.testing.assert_array_equal(a, b)
 
 
@@ -38,7 +38,7 @@ def test_to_dtype(dynspec, dtype):
     out = dynspec.to_dtype(dtype)
     assert out.dtype == dtype
     assert out.flags.c_contiguous
-    assert out.shape == (1024, 256)
+    assert out.shape == (256, 1024)
     if np.dtype(dtype).kind == "u":
         # Noise sits near 1/4 of full range, leaving headroom for RFI.
         clean = out[~dynspec.mask]

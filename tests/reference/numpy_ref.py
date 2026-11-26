@@ -3,6 +3,10 @@
 These depend only on NumPy (a runtime dependency), so tests using them run in
 CI. Comparisons against upstream packages (scipy, jess, ...) live in
 ``test_reference_*.py`` and are marked ``reference`` (local only).
+
+Most oracles are axis-generic. ``regress``, ``patch_flat`` and ``subband_mad``
+take time-major ``(nsamples, nchans)`` arrays; tests pass the transpose of
+quagga's ``(nchans, nsamples)`` data.
 """
 
 from __future__ import annotations
@@ -43,13 +47,12 @@ def moments(x: np.ndarray, mask: np.ndarray | None, axis: int, ddof: float = 0.0
         kurt = m4 / m2**2 - 3.0
         skew[m2 <= 1e-14 * np.nanmean(d**2 + 1, axis=axis)] = np.nan
         kurt[np.isnan(skew)] = np.nan
-    lag1 = None
-    if axis == 0:
-        pair = v[1:] & v[:-1]
-        prod = np.where(pair, d[1:] * d[:-1], 0.0)
-        with np.errstate(all="ignore"):
-            lag1 = prod.sum(axis=0) / pair.sum(axis=0) / m2
-            lag1[np.isnan(skew)] = np.nan
+    vv, dd = (v, d) if axis == 0 else (v.T, d.T)
+    pair = vv[1:] & vv[:-1]
+    prod = np.where(pair, dd[1:] * dd[:-1], 0.0)
+    with np.errstate(all="ignore"):
+        lag1 = prod.sum(axis=0) / pair.sum(axis=0) / m2
+        lag1[np.isnan(skew)] = np.nan
     return n, mean, var, skew, kurt, lag1
 
 
@@ -193,29 +196,11 @@ def seek_gaussian_filter(x, mask, kernel_n, kernel_m, sigma_n, sigma_m):
     return f2
 
 
-# ------------------------------------------------------------------ Phase 2
-def masked_mean(x, mask, axis):
-    xf = np.where(valid_mask(x, mask), x.astype(np.float64), np.nan)
-    import warnings
-
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", RuntimeWarning)
-        return np.nanmean(xf, axis=axis)
 
 
 def to_int(y, dtype):
     info = np.iinfo(dtype)
     return np.clip(np.rint(np.nan_to_num(y)), info.min, info.max).astype(dtype)
-
-
-def zero_dm_mean(x, mask=None):
-    """jess zero_dm: x - row mean + column mean (flagged samples unchanged)."""
-    z = masked_mean(x, mask, 1)
-    bp = np.nan_to_num(masked_mean(x, mask, 0))
-    y = x.astype(np.float64) - z[:, None] + bp[None, :]
-    if mask is not None:
-        y = np.where(mask, x, y)
-    return y
 
 
 def regress(x, r, mask=None):
@@ -232,33 +217,6 @@ def regress(x, r, mask=None):
     return slope, icpt
 
 
-def zero_dm_regress(x, mask=None):
-    z = masked_mean(x, mask, 1)
-    slope, _ = regress(x, z, mask)
-    y = x.astype(np.float64) - slope[None, :] * (z - z.mean())[:, None]
-    if mask is not None:
-        y = np.where(mask, x, y)
-    return y
-
-
-def nanmedian(a, axis):
-    import warnings
-
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", RuntimeWarning)
-        return np.nanmedian(a, axis=axis)
-
-
-def flatten(x, flatten_to, kernel_size, method="median", mask=None):
-    """jess flattner_median / flattner_mix (kernel_size 0 or 1 only)."""
-    xf = np.where(valid_mask(x, mask), x.astype(np.float64), np.nan)
-    ts = nanmedian(xf, 1) - flatten_to
-    d = x.astype(np.float64) - ts[:, None]
-    dm = np.where(valid_mask(x, mask), d, np.nan)
-    spec = nanmedian(dm, 0) if method == "median" else np.nanmean(dm, 0)
-    return d - (spec - flatten_to)[None, :], ts
-
-
 def patch_flat(x, mask=None):
     """Rows whose valid values are all equal (or none valid), +-1 neighbour."""
     v = valid_mask(x, mask)
@@ -270,41 +228,6 @@ def patch_flat(x, mask=None):
     out[1:] |= flat[:-1]
     out[:-1] |= flat[1:]
     return out
-
-
-def iqr_bounds(v, k):
-    v = np.where(np.isnan(v), np.inf, np.asarray(v, np.float64))
-    s = np.sort(v)
-    n = s.size
-    q1, q3 = s[n // 4], s[n - 1 - n // 4]
-    return q1 - k * (q3 - q1), q3 + k * (q3 - q1)
-
-
-def skf_flags(x, k):
-    n, mean, var, skew, kurt, lag1 = moments(x, None, 0)
-    bad = ~(var > 0)
-    if k >= 0:
-        for v in (skew, kurt, lag1):
-            lo, hi = iqr_bounds(v, k)
-            bad |= ~((v >= lo) & (v <= hi))
-    return bad, mean, var
-
-
-def shrink_running_median(s, w):
-    n = len(s)
-    h = w // 2
-    return np.array([np.median(s[max(0, i - h): min(n, i + (w - 1 - h) + 1)]) for i in range(n)])
-
-
-def baseline_filter(x, width, tsamp):
-    xf = x.astype(np.float64)
-    w = int(width / tsamp)
-    if w < 3:
-        return xf
-    z = xf.mean(1)
-    s = shrink_running_median(z.astype(np.float32).astype(np.float64), w)
-    slope, icpt = regress(xf, s)
-    return xf - slope[None, :] * s[:, None] - icpt[None, :]
 
 
 def subband_mad(x, limits, mask=None):
@@ -321,24 +244,6 @@ def subband_mad(x, limits, mask=None):
                 med[i, s] = np.median(lane)
                 mad_[i, s] = np.median(np.abs(lane - med[i, s])) * 1.482602218505602
     return mad_, med
-
-
-def savgol_interp(x, window, polyorder, axis):
-    """scipy.signal.savgol_filter(mode='interp') for odd windows, via polyfit."""
-    xf = np.moveaxis(x.astype(np.float64), axis, 0)
-    n = xf.shape[0]
-    h = window // 2
-    c = savgol_coeffs(window, polyorder)
-    out = np.empty_like(xf)
-    for i in range(h, n - h):
-        out[i] = c @ xf[i - h: i + h + 1]
-    t = np.arange(window)
-    for rows, sl in ((range(0, h), slice(0, window)), (range(n - h, n), slice(n - window, n))):
-        seg = xf[sl]
-        coef = np.polynomial.polynomial.polyfit(t, seg, polyorder)
-        for i in rows:
-            out[i] = np.polynomial.polynomial.polyval(i - sl.start, coef)
-    return np.moveaxis(out, 0, axis)
 
 
 def iqrm_mask(x, radius, threshold):
@@ -368,15 +273,14 @@ def iqrm_mask(x, radius, threshold):
     return mask
 
 
-# ------------------------------------------------------------------ Phase 3
-def sumthreshold_pass(x, mask, axis, window, chi, absolute=False, skip_last=False):
+def sumthreshold_pass(x, mask, axis, window, chi, absolute=False):
     """Direct SumThreshold pass: every window [s, s + window) along ``axis``
     whose unflagged (and non-NaN) samples sum above chi * count is flagged."""
     xf = np.moveaxis(x.astype(np.float64), axis, -1)
     m = np.moveaxis(mask.astype(bool), axis, -1)
     out = m.copy()
     n = xf.shape[-1]
-    nwin = n - window + 1 - (1 if skip_last else 0)
+    nwin = n - window + 1
     for lane in range(xf.shape[0]):
         valid = ~m[lane] & ~np.isnan(xf[lane])
         v = np.where(valid, xf[lane], 0.0)
@@ -406,83 +310,3 @@ def sir(mask, eta, axis):
     return np.moveaxis(out, -1, axis)
 
 
-def truncated_mean(x, window, axis):
-    """Centred running mean, windows truncated at the edges (NaN ignored)."""
-    import warnings
-
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", RuntimeWarning)
-        return np.nanmean(windows(x, window, axis, "constant", np.nan), axis=-1)
-
-
-def dpflgr(x, thr_f=0.2, thr_t=0.2, rho=1.5, bp_f=16, bp_t=16, max_frac_f=0.5,
-           max_frac_t=0.5, scales=(1, 2, 4, 8, 16, 32), edges=True):
-    """dpflgr ``rfi_flag`` as documented in quagga.sumthreshold.dpflgr."""
-    def odd(w):
-        return w - 1 if w % 2 == 0 else w
-
-    v = x.astype(np.float32).astype(np.float64)
-    bp = running_median(v, odd(bp_f), 1, "constant", 0.0)
-    bp = running_median(bp, odd(bp_t), 0, "constant", 0.0)
-    with np.errstate(all="ignore"):
-        y = v / bp
-    m = (np.abs(y - 1) >= min(thr_f, thr_t)) | ~np.isfinite(y)
-    y[m] = 1 + np.sqrt(thr_f * thr_t)
-    for s in scales:
-        if s == 1:
-            continue
-        tf, tt = thr_f / rho ** np.log2(s), thr_t / rho ** np.log2(s)
-        w = odd(s)
-        mf = truncated_mean(y, w, 1) if w > 1 else y
-        mt = truncated_mean(y, w, 0) if w > 1 else y
-        m |= (np.abs(mf - 1) >= tf) | (np.abs(mt - 1) >= tt)
-        y[m] = 1 + np.sqrt(tf * tt)
-    out = m.copy()
-    out[m.mean(axis=1) > max_frac_t, :] = True
-    out[:, m.mean(axis=0) > max_frac_f] = True
-    if edges:
-        out[:bp_t] = out[-bp_t:] = True
-        out[:, :bp_f] = out[:, -bp_f:] = True
-    return out | np.isnan(v)
-
-
-# ------------------------------------------------------------------ Phase 4
-def median_filter_1d(v, size, mode="mirror"):
-    """Brute-force ndimage-style running median: window [i - size//2,
-    i + size - 1 - size//2], element of rank size // 2."""
-    v = np.asarray(v, dtype=np.float64)
-    n = len(v)
-    h = size // 2
-
-    def idx(k):
-        if mode == "mirror":
-            period = 2 * (n - 1) if n > 1 else 1
-            k = k % period
-            return k if k < n else period - k
-        if mode == "reflect":
-            period = 2 * n
-            k = k % period
-            return k if k < n else period - 1 - k
-        if mode == "nearest":
-            return min(max(k, 0), n - 1)
-        return k % n
-
-    out = np.empty(n)
-    for i in range(n):
-        w = np.sort([v[idx(k)] for k in range(i - h, i + size - h)])
-        out[i] = w[h]
-    return out
-
-
-def block_skew_kurt(x, limits, mask=None):
-    """Biased skew and excess kurtosis per block (rows) and channel."""
-    xf = np.where(valid_mask(x, mask), x.astype(np.float64), np.nan)
-    sk, ku = [], []
-    for b0, b1 in zip(limits[:-1], limits[1:]):
-        blk = xf[b0:b1]
-        mu = np.nanmean(blk, axis=0)
-        d = blk - mu
-        m2 = np.nanmean(d**2, axis=0)
-        sk.append(np.nanmean(d**3, axis=0) / m2**1.5)
-        ku.append(np.nanmean(d**4, axis=0) / m2**2 - 3)
-    return np.array(sk), np.array(ku)

@@ -1,12 +1,12 @@
 """Synthetic dynamic spectra with injected RFI and ground-truth masks.
 
-Data layout follows quagga's convention: shape ``(nsamples, nchans)``,
-C-contiguous, time-major. Every injector marks the pixels it touched in the
+Data layout follows quagga's convention: shape ``(nchans, nsamples)``,
+C-contiguous, one row per channel. Every injector marks the pixels it touched in the
 ground-truth mask (``True`` = RFI), so tests can measure precision/recall.
 
 Example
 -------
->>> spec = DynSpec.noise(1024, 256, seed=1)
+>>> spec = DynSpec.noise(256, 1024, seed=1)  # 256 channels, 1024 samples
 >>> spec.narrowband(chans=[10, 11]).impulse(samples=[100]).dropout(samples=[500])
 >>> data = spec.to_dtype(np.uint8)
 """
@@ -33,8 +33,8 @@ class DynSpec:
     @classmethod
     def noise(
         cls,
-        nsamples: int,
         nchans: int,
+        nsamples: int,
         *,
         seed: int | None = 0,
         mean: float = 0.0,
@@ -43,19 +43,19 @@ class DynSpec:
     ) -> DynSpec:
         """Gaussian noise, optionally multiplied by a per-channel bandpass."""
         rng = np.random.default_rng(seed)
-        data = rng.normal(mean, std, size=(nsamples, nchans))
+        data = rng.normal(mean, std, size=(nchans, nsamples))
         if bandpass is not None:
-            data = mean + (data - mean) * np.asarray(bandpass)[None, :]
-        mask = np.zeros((nsamples, nchans), dtype=bool)
+            data = mean + (data - mean) * np.asarray(bandpass)[:, None]
+        mask = np.zeros((nchans, nsamples), dtype=bool)
         return cls(data=data, mask=mask, rng=rng, mean=mean, std=std)
 
     @property
     def nsamples(self) -> int:
-        return self.data.shape[0]
+        return self.data.shape[1]
 
     @property
     def nchans(self) -> int:
-        return self.data.shape[1]
+        return self.data.shape[0]
 
     # -------------------------------------------------------------- injectors
     def narrowband(
@@ -66,11 +66,11 @@ class DynSpec:
         samples: slice | None = None,
     ) -> DynSpec:
         """Persistent (or, with ``samples``, bursty) narrowband RFI."""
-        rows = samples if samples is not None else slice(None)
+        cols = samples if samples is not None else slice(None)
         chans = list(chans)
-        noise = self.rng.normal(0.0, 0.5 * self.std, size=self.data[rows][:, chans].shape)
-        self.data[rows, chans] += amplitude * self.std + noise
-        self.mask[rows, chans] = True
+        noise = self.rng.normal(0.0, 0.5 * self.std, size=self.data[chans][:, cols].shape)
+        self.data[chans, cols] += amplitude * self.std + noise
+        self.mask[chans, cols] = True
         return self
 
     def impulse(
@@ -81,17 +81,17 @@ class DynSpec:
         chans: slice | None = None,
     ) -> DynSpec:
         """Broadband impulsive RFI in the given time samples."""
-        cols = chans if chans is not None else slice(None)
+        rows = chans if chans is not None else slice(None)
         samples = list(samples)
-        self.data[samples, cols] += amplitude * self.std
-        self.mask[samples, cols] = True
+        self.data[rows, samples] += amplitude * self.std
+        self.mask[rows, samples] = True
         return self
 
     def dropout(self, samples: Sequence[int], *, value: float | None = None) -> DynSpec:
         """Zero-variance time samples (all channels identical), e.g. packet loss."""
         samples = list(samples)
-        self.data[samples, :] = self.mean if value is None else value
-        self.mask[samples, :] = True
+        self.data[:, samples] = self.mean if value is None else value
+        self.mask[:, samples] = True
         return self
 
     def drifting(
@@ -109,8 +109,8 @@ class DynSpec:
             c0 = int(round(start_chan + drift * i))
             lo, hi = max(c0, 0), min(c0 + width, self.nchans)
             if lo < hi:
-                self.data[t, lo:hi] += amplitude * self.std
-                self.mask[t, lo:hi] = True
+                self.data[lo:hi, t] += amplitude * self.std
+                self.mask[lo:hi, t] = True
         return self
 
     def periodic(
@@ -125,8 +125,8 @@ class DynSpec:
         t = np.arange(self.nsamples)
         mod = amplitude * self.std * np.sin(2 * np.pi * t / period + phase)
         chans = list(chans)
-        self.data[:, chans] += mod[:, None]
-        self.mask[:, chans] = True
+        self.data[chans, :] += mod[None, :]
+        self.mask[chans, :] = True
         return self
 
     def nans(self, frac: float = 0.001) -> DynSpec:
