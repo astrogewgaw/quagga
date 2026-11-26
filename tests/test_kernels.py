@@ -33,11 +33,15 @@ def test_affine(dtype, out, keep):
     x = make((97, 131), dtype, nan_frac=0.02)
     rng = np.random.default_rng(1)
     nr, nc = x.shape
-    a, b, c, r = (rng.normal(1, 0.2, nr), rng.normal(0, 1, nr), rng.normal(5, 2, nr),
-                  rng.normal(0, 3, nc))
+    a, b, c, r = (
+        rng.normal(1, 0.2, nr),
+        rng.normal(0, 1, nr),
+        rng.normal(5, 2, nr),
+        rng.normal(0, 3, nc),
+    )
     mask = rng.random(x.shape) < 0.1
     got = _core.affine(x, mask, f32(a), f32(b), f32(c), f32(r), keep, 7.0, out, 0)
-    y = (f32(a)[:, None] * x.astype(np.float32) + (f32(b)[:, None] * f32(r)[None] + f32(c)[:, None]))
+    y = f32(a)[:, None] * x.astype(np.float32) + (f32(b)[:, None] * f32(r)[None] + f32(c)[:, None])
     y = y.astype(np.float64)
     y = np.where(mask, x.astype(np.float64) if keep else 7.0, y)
     assert got.dtype == np.dtype(out)
@@ -53,7 +57,8 @@ def test_affine(dtype, out, keep):
 def test_affine_defaults_and_inplace():
     x = make((33, 40), np.float32)
     np.testing.assert_array_equal(
-        _core.affine(x, None, None, None, None, None, False, 0.0, "float32", 0), x)
+        _core.affine(x, None, None, None, None, None, False, 0.0, "float32", 0), x
+    )
     y = x.copy()
     c = f32(np.arange(33))
     _core.affine_inplace(y, None, None, None, c, None, False, 0.0, 3)
@@ -66,8 +71,18 @@ def test_affine_defaults_and_inplace():
 
 def test_affine_integer_rounding_half_even_and_clip():
     x = np.array([[0], [1], [2], [3], [250]], dtype=np.uint8)
-    got = _core.affine(x, None, f32([1, 1, 1, 1, 1]), None, f32([0.5, 0.5, 0.5, -9, 10]), None,
-                       False, 0.0, "uint8", 0)
+    got = _core.affine(
+        x,
+        None,
+        f32([1, 1, 1, 1, 1]),
+        None,
+        f32([0.5, 0.5, 0.5, -9, 10]),
+        None,
+        False,
+        0.0,
+        "uint8",
+        0,
+    )
     np.testing.assert_array_equal(got[:, 0], [0, 2, 2, 0, 255])
 
 
@@ -121,8 +136,9 @@ def test_flat_columns(dtype):
     assert set(np.flatnonzero(got)) >= {0, 1, 9, 10, 11, 44, 45, 46, 49, 50, 51}
     wide = make((5, 3000), dtype)
     wide[:, 2047] = 1
-    np.testing.assert_array_equal(np.flatnonzero(_core.flat_columns(wide, None, 3)),
-                                  [2046, 2047, 2048])
+    np.testing.assert_array_equal(
+        np.flatnonzero(_core.flat_columns(wide, None, 3)), [2046, 2047, 2048]
+    )
 
 
 @pytest.mark.parametrize("dtype", DTYPES)

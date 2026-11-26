@@ -134,8 +134,8 @@ def flagged():
     data = make(64, 4000, seed=3).to_dtype(np.uint8)
     mask = np.zeros(data.shape, bool)
     mask[:, 100:200] = True
-    mask[10] = True             # fully flagged channel
-    data[mask] = 255            # garbage under the mask
+    mask[10] = True  # fully flagged channel
+    data[mask] = 255  # garbage under the mask
     return data, mask
 
 
@@ -197,10 +197,12 @@ def test_fill_broadcast_masks_nans_and_inplace():
 
 def test_to_dtype_rounding_and_clipping():
     x = np.array([[0.5, 1.5, 2.5, -3, 300, np.nan, 254.6]], np.float32)
-    np.testing.assert_array_equal(clean.to_dtype(x, np.uint8, nan_value=9),
-                                  [[0, 2, 2, 0, 255, 9, 255]])
-    np.testing.assert_array_equal(clean.to_dtype(np.array([[70000.0, 1.5]], np.float32),
-                                                 np.uint16), [[65535, 2]])
+    np.testing.assert_array_equal(
+        clean.to_dtype(x, np.uint8, nan_value=9), [[0, 2, 2, 0, 255, 9, 255]]
+    )
+    np.testing.assert_array_equal(
+        clean.to_dtype(np.array([[70000.0, 1.5]], np.float32), np.uint16), [[65535, 2]]
+    )
     with pytest.raises(TypeError):
         clean.to_dtype(x, np.int8)
 

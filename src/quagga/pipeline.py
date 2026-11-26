@@ -77,8 +77,9 @@ def step(fn: Callable[..., Any], kind: str | None = None, **kwargs) -> Step:
     if kind is None:
         kind = _MODULE_KINDS.get(getattr(fn, "__module__", ""))
         if kind is None:
-            raise ValueError(f"cannot infer the kind of {fn!r}; pass kind='flag', 'clean' "
-                             "or 'mask'")
+            raise ValueError(
+                f"cannot infer the kind of {fn!r}; pass kind='flag', 'clean' or 'mask'"
+            )
     return Step(fn, kind, kwargs)
 
 
@@ -132,9 +133,16 @@ class Pipeline:
             data, mask = s(data, mask, nthreads, seed_offset)
         return data, mask
 
-    def __call__(self, data, mask=None, *, block: int | None = None, overlap: int = 0,
-                 out: np.ndarray | None = None, nthreads: int | None = None
-                 ) -> tuple[np.ndarray, np.ndarray]:
+    def __call__(
+        self,
+        data,
+        mask=None,
+        *,
+        block: int | None = None,
+        overlap: int = 0,
+        out: np.ndarray | None = None,
+        nthreads: int | None = None,
+    ) -> tuple[np.ndarray, np.ndarray]:
         """Run the pipeline. Returns ``(data, mask)``; ``out`` (blocked runs
         only) receives the cleaned data, otherwise a new array is made."""
         arr = data if isinstance(data, np.ndarray) else np.asarray(data)
@@ -158,8 +166,8 @@ class Pipeline:
             y, mb = self._run(blk, mb, nthreads, k + 1)
             if out is None:
                 out = np.empty((nf, nt), dtype=np.asarray(y).dtype)
-            out[:, s0:s1] = np.asarray(y)[:, s0 - lo:s1 - lo]
-            mask_out[:, s0:s1] = mb[:, s0 - lo:s1 - lo]
+            out[:, s0:s1] = np.asarray(y)[:, s0 - lo : s1 - lo]
+            mask_out[:, s0:s1] = mb[:, s0 - lo : s1 - lo]
         if out is None:
             out = np.empty((nf, 0), dtype=arr.dtype)
         return out, mask_out

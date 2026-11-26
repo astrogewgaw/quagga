@@ -17,14 +17,14 @@ def test_noise_is_clean_and_gaussian():
 
 def test_injectors_mark_truth(dynspec):
     m = dynspec.mask
-    assert m[20:23].all()                    # persistent narrowband
-    assert m[100, 300:340].all()             # bursty narrowband
+    assert m[20:23].all()  # persistent narrowband
+    assert m[100, 300:340].all()  # bursty narrowband
     assert not m[100, :300].any() or m[100, :300].sum() < 300
-    assert m[:, [50, 51, 700]].all()         # impulses
-    assert m[:, 900].all()                   # dropout
+    assert m[:, [50, 51, 700]].all()  # impulses
+    assert m[:, 900].all()  # dropout
     assert np.ptp(dynspec.data[:, 900]) == 0  # zero variance
-    assert m[200].all()                      # periodic
-    assert m[:, 200:600].any(axis=0).all()   # drifting present in every sample
+    assert m[200].all()  # periodic
+    assert m[:, 200:600].any(axis=0).all()  # drifting present in every sample
 
 
 def test_seed_reproducible():

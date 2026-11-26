@@ -27,8 +27,9 @@ def random_mask(shape, frac=0.1, seed=1):
 
 
 def assert_close(a, b, rtol=1e-9, atol=1e-9):
-    np.testing.assert_allclose(np.asarray(a, np.float64), np.asarray(b, np.float64),
-                               rtol=rtol, atol=atol, equal_nan=True)
+    np.testing.assert_allclose(
+        np.asarray(a, np.float64), np.asarray(b, np.float64), rtol=rtol, atol=atol, equal_nan=True
+    )
 
 
 # ------------------------------------------------------------------ moments

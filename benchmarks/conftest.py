@@ -14,10 +14,10 @@ import quagga
 
 # (nchans, nsamples, dtype): realistic survey block sizes.
 SIZES = {
-    "spotlight-u8": (4096, 8192, np.uint8),      # SPOTLIGHT beam block
+    "spotlight-u8": (4096, 8192, np.uint8),  # SPOTLIGHT beam block
     "spotlight-f32": (4096, 8192, np.float32),
     "long-f32": (1024, 65536, np.float32),
-    "greenburst-u8": (336, 65536, np.uint8),     # small nchans, long gulp
+    "greenburst-u8": (336, 65536, np.uint8),  # small nchans, long gulp
 }
 
 
@@ -48,6 +48,7 @@ def simd_target(request):
 
 def pytest_report_header(config):
     info = quagga.build_info()
-    return [f"quagga {info['version']}  {info['compiler']}",
-            f"openmp={info['openmp']} threads={info['max_threads']} "
-            f"simd={info['simd_available']}"]
+    return [
+        f"quagga {info['version']}  {info['compiler']}",
+        f"openmp={info['openmp']} threads={info['max_threads']} simd={info['simd_available']}",
+    ]

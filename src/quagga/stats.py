@@ -66,8 +66,9 @@ class Moments(NamedTuple):
     lag1: np.ndarray
 
 
-def moments(data, axis: int | str = -1, *, mask=None, ddof: float = 0.0,
-            nthreads: int | None = None) -> Moments:
+def moments(
+    data, axis: int | str = -1, *, mask=None, ddof: float = 0.0, nthreads: int | None = None
+) -> Moments:
     """Count, mean, variance, skewness, excess kurtosis and lag-1
     autocorrelation of valid samples.
 
@@ -84,7 +85,9 @@ def moments(data, axis: int | str = -1, *, mask=None, ddof: float = 0.0,
     return Moments(*_core.moments(x, m, norm_axis(axis), float(ddof), norm_threads(nthreads)))
 
 
-def quantile(data, q, axis: int | str = -1, *, mask=None, nthreads: int | None = None) -> np.ndarray:
+def quantile(
+    data, q, axis: int | str = -1, *, mask=None, nthreads: int | None = None
+) -> np.ndarray:
     """Quantile(s) of valid samples with linear interpolation (numpy's
     default method). A scalar ``q`` gives a 1-D result; a sequence gives
     shape ``(len(q), nlanes)``."""
@@ -95,8 +98,9 @@ def quantile(data, q, axis: int | str = -1, *, mask=None, nthreads: int | None =
     if np.any((qs < 0) | (qs > 1)) or np.any(np.isnan(qs)):
         raise ValueError("quantiles must be in [0, 1]")
     order = np.argsort(qs, kind="stable")
-    out_sorted = _core.quantiles(x, m, norm_axis(axis), np.ascontiguousarray(qs[order]),
-                                 norm_threads(nthreads))
+    out_sorted = _core.quantiles(
+        x, m, norm_axis(axis), np.ascontiguousarray(qs[order]), norm_threads(nthreads)
+    )
     out = np.empty_like(out_sorted)
     out[order] = out_sorted
     return out[0] if scalar else out
@@ -107,8 +111,15 @@ def median(data, axis: int | str = -1, *, mask=None, nthreads: int | None = None
     return quantile(data, 0.5, axis, mask=mask, nthreads=nthreads)
 
 
-def mad(data, axis: int | str = -1, *, mask=None, scale: float | str = 1.0,
-        return_median: bool = False, nthreads: int | None = None):
+def mad(
+    data,
+    axis: int | str = -1,
+    *,
+    mask=None,
+    scale: float | str = 1.0,
+    return_median: bool = False,
+    nthreads: int | None = None,
+):
     """Median absolute deviation ``median(|x - median(x)|) * scale``.
 
     ``scale="normal"`` multiplies by :data:`MAD_TO_STD` (as
@@ -125,8 +136,9 @@ def mad(data, axis: int | str = -1, *, mask=None, scale: float | str = 1.0,
     return (out, center) if return_median else out
 
 
-def iqr(data, axis: int | str = -1, *, mask=None, scale: float | str = 1.0,
-        nthreads: int | None = None) -> np.ndarray:
+def iqr(
+    data, axis: int | str = -1, *, mask=None, scale: float | str = 1.0, nthreads: int | None = None
+) -> np.ndarray:
     """Interquartile range (q75 - q25) * scale; ``scale="normal"`` uses
     :data:`IQR_TO_STD`."""
     if isinstance(scale, str):
@@ -137,8 +149,16 @@ def iqr(data, axis: int | str = -1, *, mask=None, scale: float | str = 1.0,
     return (q[1] - q[0]) * float(scale)
 
 
-def running_median(data, window: int, axis: int | str = -1, *, mode: str = "reflect",
-                   cval: float = 0.0, mask=None, nthreads: int | None = None) -> np.ndarray:
+def running_median(
+    data,
+    window: int,
+    axis: int | str = -1,
+    *,
+    mode: str = "reflect",
+    cval: float = 0.0,
+    mask=None,
+    nthreads: int | None = None,
+) -> np.ndarray:
     """Sliding-window median (float32), ignoring NaN/flagged samples.
 
     Output ``i`` uses inputs ``i - window//2 ... i - window//2 + window - 1``;
@@ -152,35 +172,70 @@ def running_median(data, window: int, axis: int | str = -1, *, mode: str = "refl
     """
     x = as_dynspec(data)
     m = as_mask(mask, x.shape)
-    return _core.running_median(x, m, norm_axis(axis), norm_window(window), norm_mode(mode),
-                                float(cval), norm_threads(nthreads))
+    return _core.running_median(
+        x,
+        m,
+        norm_axis(axis),
+        norm_window(window),
+        norm_mode(mode),
+        float(cval),
+        norm_threads(nthreads),
+    )
 
 
-def running_mean(data, window: int, axis: int | str = -1, *, mode: str = "reflect",
-                 cval: float = 0.0, mask=None, nthreads: int | None = None) -> np.ndarray:
+def running_mean(
+    data,
+    window: int,
+    axis: int | str = -1,
+    *,
+    mode: str = "reflect",
+    cval: float = 0.0,
+    mask=None,
+    nthreads: int | None = None,
+) -> np.ndarray:
     """Sliding-window mean (float32) of valid samples; empty windows give NaN.
     Window placement and modes as :func:`running_median`."""
     x = as_dynspec(data)
     m = as_mask(mask, x.shape)
-    return _core.running_mean(x, m, norm_axis(axis), norm_window(window), norm_mode(mode),
-                              float(cval), norm_threads(nthreads))
+    return _core.running_mean(
+        x,
+        m,
+        norm_axis(axis),
+        norm_window(window),
+        norm_mode(mode),
+        float(cval),
+        norm_threads(nthreads),
+    )
 
 
-def correlate1d(data, weights: Sequence[float] | np.ndarray, axis: int | str = -1, *,
-                mode: str = "reflect", cval: float = 0.0,
-                nthreads: int | None = None) -> np.ndarray:
+def correlate1d(
+    data,
+    weights: Sequence[float] | np.ndarray,
+    axis: int | str = -1,
+    *,
+    mode: str = "reflect",
+    cval: float = 0.0,
+    nthreads: int | None = None,
+) -> np.ndarray:
     """Correlate with 1-D ``weights`` along an axis (float32), as
     ``scipy.ndimage.correlate1d`` (origin 0). NaNs propagate."""
     x = as_dynspec(data)
     w = np.ascontiguousarray(np.asarray(weights, dtype=np.float32).ravel())
     if w.size == 0:
         raise ValueError("weights must not be empty")
-    return _core.correlate1d(x, norm_axis(axis), w, norm_mode(mode), float(cval),
-                             norm_threads(nthreads))
+    return _core.correlate1d(
+        x, norm_axis(axis), w, norm_mode(mode), float(cval), norm_threads(nthreads)
+    )
 
 
-def masked_correlate1d(data, weights: Sequence[float] | np.ndarray, axis: int | str = -1, *,
-                       mask=None, nthreads: int | None = None) -> np.ndarray:
+def masked_correlate1d(
+    data,
+    weights: Sequence[float] | np.ndarray,
+    axis: int | str = -1,
+    *,
+    mask=None,
+    nthreads: int | None = None,
+) -> np.ndarray:
     """Normalised (masked) correlation along an axis (float32).
 
     ``out[i] = sum_k w[k] v x[i - h + k] / sum_k w[k] v`` with ``h =
@@ -210,9 +265,15 @@ def gaussian_kernel(sigma: float, size: int | None = None) -> np.ndarray:
     return np.exp(-(t**2) / (2.0 * sigma**2))
 
 
-def gaussian_filter(data, sigma: float | tuple[float, float], *,
-                    size: int | tuple[int | None, int | None] | None = None, mask=None,
-                    restore_masked: bool = True, nthreads: int | None = None) -> np.ndarray:
+def gaussian_filter(
+    data,
+    sigma: float | tuple[float, float],
+    *,
+    size: int | tuple[int | None, int | None] | None = None,
+    mask=None,
+    restore_masked: bool = True,
+    nthreads: int | None = None,
+) -> np.ndarray:
     """Separable Gaussian smoothing that ignores flagged/NaN samples (float32).
 
     ``sigma = (sigma_freq, sigma_time)`` in channels and samples (a scalar
@@ -246,8 +307,9 @@ def gaussian_filter(data, sigma: float | tuple[float, float], *,
     return out
 
 
-def savgol_coeffs(window: int, polyorder: int, deriv: int = 0,
-                  delta: float = 1.0, pos: int | None = None) -> np.ndarray:
+def savgol_coeffs(
+    window: int, polyorder: int, deriv: int = 0, delta: float = 1.0, pos: int | None = None
+) -> np.ndarray:
     """Savitzky–Golay correlation weights, as
     ``scipy.signal.savgol_coeffs(window, polyorder, deriv, delta, pos,
     use="dot")``.
@@ -262,9 +324,18 @@ def savgol_coeffs(window: int, polyorder: int, deriv: int = 0,
     return _core.savgol_coeffs(norm_window(window), int(polyorder), int(deriv), float(delta), p)
 
 
-def savgol_filter(data, window: int, polyorder: int, axis: int | str = -1, *, deriv: int = 0,
-                  delta: float = 1.0, mode: str = "mirror", cval: float = 0.0,
-                  nthreads: int | None = None) -> np.ndarray:
+def savgol_filter(
+    data,
+    window: int,
+    polyorder: int,
+    axis: int | str = -1,
+    *,
+    deriv: int = 0,
+    delta: float = 1.0,
+    mode: str = "mirror",
+    cval: float = 0.0,
+    nthreads: int | None = None,
+) -> np.ndarray:
     """Savitzky–Golay filter (float32).
 
     Matches ``scipy.signal.savgol_filter`` (odd windows) for the ``mirror``,
@@ -287,27 +358,35 @@ def savgol_filter(data, window: int, polyorder: int, axis: int | str = -1, *, de
         return out
     x = as_dynspec(data)
     left = np.array([savgol_coeffs(window, polyorder, deriv, delta, k) for k in range(h)])
-    right = np.array([savgol_coeffs(window, polyorder, deriv, delta, window - nr + k)
-                      for k in range(nr)])
+    right = np.array(
+        [savgol_coeffs(window, polyorder, deriv, delta, window - nr + k) for k in range(nr)]
+    )
     if ax == 0:
         head = x[:window].astype(np.float64)
-        tail = x[n - window:].astype(np.float64)
+        tail = x[n - window :].astype(np.float64)
         if h:
             out[:h] = left @ head
         if nr:
-            out[n - nr:] = right @ tail
+            out[n - nr :] = right @ tail
     else:
         head = x[:, :window].astype(np.float64)
-        tail = x[:, n - window:].astype(np.float64)
+        tail = x[:, n - window :].astype(np.float64)
         if h:
             out[:, :h] = head @ left.T
         if nr:
-            out[:, n - nr:] = tail @ right.T
+            out[:, n - nr :] = tail @ right.T
     return out
 
 
-def decimate(data, factor: int, axis: int | str = -1, *, op: str = "mean",
-             remainder: str = "drop", nthreads: int | None = None) -> np.ndarray:
+def decimate(
+    data,
+    factor: int,
+    axis: int | str = -1,
+    *,
+    op: str = "mean",
+    remainder: str = "drop",
+    nthreads: int | None = None,
+) -> np.ndarray:
     """Reduce ``factor`` consecutive samples (or channels, ``axis=0``) by
     mean or sum (float32).
 
@@ -319,8 +398,14 @@ def decimate(data, factor: int, axis: int | str = -1, *, op: str = "mean",
     if remainder not in ("drop", "partial"):
         raise ValueError("remainder must be 'drop' or 'partial'")
     x = as_dynspec(data)
-    return _core.decimate(x, norm_axis(axis), norm_window(factor, name="factor"),
-                          op == "mean", remainder == "partial", norm_threads(nthreads))
+    return _core.decimate(
+        x,
+        norm_axis(axis),
+        norm_window(factor, name="factor"),
+        op == "mean",
+        remainder == "partial",
+        norm_threads(nthreads),
+    )
 
 
 def _fft_input(data) -> np.ndarray:
@@ -332,8 +417,9 @@ def _fft_input(data) -> np.ndarray:
     return np.ascontiguousarray(x)
 
 
-def rfft(data, axis: int | str = -1, *, double: bool = False,
-         nthreads: int | None = None) -> np.ndarray:
+def rfft(
+    data, axis: int | str = -1, *, double: bool = False, nthreads: int | None = None
+) -> np.ndarray:
     """Real FFT of every channel's time series (``axis=-1``) or of every
     spectrum (``axis=0``), as ``numpy.fft.rfft`` (pocketfft, multithreaded).
     Returns complex64, or complex128 with ``double`` (default for float64

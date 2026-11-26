@@ -46,8 +46,8 @@ def test_sir_both_and_threads():
 
 def test_occupancy_and_flag_occupancy():
     m = np.zeros((8, 10), bool)
-    m[2, :6] = True        # channel 2
-    m[:5, 7] = True        # 5/8 of sample 7 (shares m[2, 7])
+    m[2, :6] = True  # channel 2
+    m[:5, 7] = True  # 5/8 of sample 7 (shares m[2, 7])
     np.testing.assert_allclose(masks.occupancy(m)[2], 0.7)  # samples 0-5 and 7
     np.testing.assert_allclose(masks.occupancy(m, "freq")[7], 5 / 8)
     out = masks.flag_occupancy(m, 0.5, 0.5)

@@ -45,8 +45,18 @@ def _f32(v) -> np.ndarray | None:
 
 def _affine(x, m, a, b, c, r, dtype, nthreads, keep_masked=True) -> np.ndarray:
     """out[i, j] = a[i] x + b[i] r[j] + c[i] (masked samples kept)."""
-    return _core.affine(x, m, _f32(a), _f32(b), _f32(c), _f32(r), keep_masked, 0.0,
-                        out_dtype(x, dtype).name, norm_threads(nthreads))
+    return _core.affine(
+        x,
+        m,
+        _f32(a),
+        _f32(b),
+        _f32(c),
+        _f32(r),
+        keep_masked,
+        0.0,
+        out_dtype(x, dtype).name,
+        norm_threads(nthreads),
+    )
 
 
 def _finish(y: np.ndarray, x: np.ndarray, m, dtype, nthreads) -> np.ndarray:
@@ -62,8 +72,15 @@ def _fill_nan(v: np.ndarray) -> np.ndarray:
 
 
 # ------------------------------------------------------------------ zero-DM
-def zero_dm(data, *, method: str = "mean", modes: int = 2, mask=None, dtype=None,
-            nthreads: int | None = None) -> np.ndarray:
+def zero_dm(
+    data,
+    *,
+    method: str = "mean",
+    modes: int = 2,
+    mask=None,
+    dtype=None,
+    nthreads: int | None = None,
+) -> np.ndarray:
     """Remove the common-mode (zero-DM) signal shared by all channels.
 
     ``method``:
@@ -106,8 +123,7 @@ def zero_dm(data, *, method: str = "mean", modes: int = 2, mask=None, dtype=None
     elif method == "regress":
         z = stats.moments(x, 0, mask=m, nthreads=nthreads).mean
     else:
-        raise ValueError(f"method must be 'mean', 'median', 'regress' or 'fourier'; "
-                         f"got {method!r}")
+        raise ValueError(f"method must be 'mean', 'median', 'regress' or 'fourier'; got {method!r}")
     z = _fill_nan(z)  # samples flagged in every channel
     zc = z - z.mean()
     if method == "regress":
@@ -117,8 +133,9 @@ def zero_dm(data, *, method: str = "mean", modes: int = 2, mask=None, dtype=None
 
 
 # ----------------------------------------------------------------- detrend
-def detrend(data, window: int, *, method: str = "median", mask=None, dtype=None,
-            nthreads: int | None = None) -> np.ndarray:
+def detrend(
+    data, window: int, *, method: str = "median", mask=None, dtype=None, nthreads: int | None = None
+) -> np.ndarray:
     """Remove slow variations along time, keeping each channel's level.
 
     ``method``:
@@ -145,8 +162,9 @@ def detrend(data, window: int, *, method: str = "median", mask=None, dtype=None,
         return _finish(y, x, m, dtype, nthreads)
     if method == "zero_dm":
         z = _fill_nan(stats.moments(x, 0, mask=m, nthreads=nthreads).mean)
-        s = stats.running_median(z[None, :].astype(np.float32), w, 1, mode="constant",
-                                 cval=np.nan, nthreads=nthreads)[0].astype(np.float64)
+        s = stats.running_median(
+            z[None, :].astype(np.float32), w, 1, mode="constant", cval=np.nan, nthreads=nthreads
+        )[0].astype(np.float64)
         sc = s - s.mean()
         slope, _ = _core.regress_rows(x, m, np.ascontiguousarray(sc), norm_threads(nthreads))
         return _affine(x, m, None, -slope, None, sc, dtype, nthreads)
@@ -154,8 +172,7 @@ def detrend(data, window: int, *, method: str = "median", mask=None, dtype=None,
 
 
 # --------------------------------------------------------------- normalize
-def normalize(data, *, robust: bool = False, mask=None,
-              nthreads: int | None = None) -> np.ndarray:
+def normalize(data, *, robust: bool = False, mask=None, nthreads: int | None = None) -> np.ndarray:
     """Scale every channel to zero centre and unit spread (float32).
 
     The centre and spread are the mean and standard deviation of the
@@ -166,8 +183,9 @@ def normalize(data, *, robust: bool = False, mask=None,
     x = as_dynspec(data)
     m = as_mask(mask, x.shape)
     if robust:
-        spread, centre = stats.mad(x, 1, mask=m, scale="normal", return_median=True,
-                                   nthreads=nthreads)
+        spread, centre = stats.mad(
+            x, 1, mask=m, scale="normal", return_median=True, nthreads=nthreads
+        )
     else:
         mom = stats.moments(x, 1, mask=m, nthreads=nthreads)
         centre, spread = mom.mean, np.sqrt(mom.var)
@@ -176,8 +194,15 @@ def normalize(data, *, robust: bool = False, mask=None,
     return _affine(x, None, 1.0 / spread, None, -centre / spread, None, np.float32, nthreads)
 
 
-def rescale(data, mean: float = 64.0, std: float = 3.0, *, dtype=np.uint8, mask=None,
-            nthreads: int | None = None) -> np.ndarray:
+def rescale(
+    data,
+    mean: float = 64.0,
+    std: float = 3.0,
+    *,
+    dtype=np.uint8,
+    mask=None,
+    nthreads: int | None = None,
+) -> np.ndarray:
     """Linearly map the data so that its overall mean and standard deviation
     (over unflagged samples) become ``mean`` and ``std``, then convert to
     ``dtype`` (e.g. 8-bit output centred on 64 with an rms of 3)."""
@@ -194,13 +219,22 @@ def rescale(data, mean: float = 64.0, std: float = 3.0, *, dtype=np.uint8, mask=
         gs = float(np.sqrt(max((n * (var + (mu - gm) ** 2)).sum() / tot, 0.0)))
     scl = std / gs if gs > 0 else 0.0
     nr = x.shape[0]
-    return _affine(x, None, np.full(nr, scl), None, np.full(nr, mean - scl * gm), None,
-                   dtype, nthreads)
+    return _affine(
+        x, None, np.full(nr, scl), None, np.full(nr, mean - scl * gm), None, dtype, nthreads
+    )
 
 
 # -------------------------------------------------------------------- fill
-def fill(data, mask=None, method: str = "noise", *, value: float = 0.0, seed: int = 0,
-         inplace: bool = False, nthreads: int | None = None) -> np.ndarray:
+def fill(
+    data,
+    mask=None,
+    method: str = "noise",
+    *,
+    value: float = 0.0,
+    seed: int = 0,
+    inplace: bool = False,
+    nthreads: int | None = None,
+) -> np.ndarray:
     """Replace flagged samples (``mask`` True, and NaNs in float data).
 
     ``method``:
@@ -250,9 +284,18 @@ def to_dtype(data, dtype, *, nan_value: int = 0, nthreads: int | None = None) ->
 
 
 # ---------------------------------------------------------- Fourier domain
-def periodic(data, threshold: float = 15.0, *, window: int = 65, width: int = 0,
-             min_bin: int = 1, mask=None, dtype=None, return_bins: bool = False,
-             nthreads: int | None = None):
+def periodic(
+    data,
+    threshold: float = 15.0,
+    *,
+    window: int = 65,
+    width: int = 0,
+    min_bin: int = 1,
+    mask=None,
+    dtype=None,
+    return_bins: bool = False,
+    nthreads: int | None = None,
+):
     """Remove periodic broadband RFI (after RFIClean, Maan et al. 2021).
 
     1. Power spectrum of the zero-DM series (mean over unflagged channels).
@@ -284,21 +327,31 @@ def periodic(data, threshold: float = 15.0, *, window: int = 65, width: int = 0,
     hits = np.flatnonzero(z > threshold)
     bins = hits[hits >= max(int(min_bin), 1)]
     if width > 0 and bins.size:
-        bins = np.unique(np.clip((bins[:, None] + np.arange(-width, width + 1)).ravel(), 1,
-                                 p.size - 1))
+        bins = np.unique(
+            np.clip((bins[:, None] + np.arange(-width, width + 1)).ravel(), 1, p.size - 1)
+        )
     if bins.size == 0:
         out = to_dtype(x, out_dtype(x, dtype), nthreads=nthreads)
         out = out.copy() if np.shares_memory(out, x) else out
     else:
         spec = stats.rfft(x, 1, nthreads=nthreads)
         spec[:, bins] = 0
-        out = to_dtype(stats.irfft(spec, nc, 1, nthreads=nthreads), out_dtype(x, dtype),
-                       nthreads=nthreads)
+        out = to_dtype(
+            stats.irfft(spec, nc, 1, nthreads=nthreads), out_dtype(x, dtype), nthreads=nthreads
+        )
     return (out, bins) if return_bins else out
 
 
-def fourier_mad(data, sigma: float = 3.0, *, chans_per_subband: int = 256, window: int = 7,
-                dtype=None, return_mask: bool = False, nthreads: int | None = None):
+def fourier_mad(
+    data,
+    sigma: float = 3.0,
+    *,
+    chans_per_subband: int = 256,
+    window: int = 7,
+    dtype=None,
+    return_mask: bool = False,
+    nthreads: int | None = None,
+):
     """Remove periodic narrowband RFI with MAD outliers in Fourier space
     (after jess ``fft_mad``, J. Kania).
 
@@ -318,21 +371,28 @@ def fourier_mad(data, sigma: float = 3.0, *, chans_per_subband: int = 256, windo
     nt = norm_threads(nthreads)
     spec = stats.rfft(x, 1, nthreads=nthreads)
     mag = np.abs(spec)
-    diff = np.ascontiguousarray(mag - stats.median(mag, 1, nthreads=nthreads)
-                                .astype(np.float32)[:, None])
+    diff = np.ascontiguousarray(
+        mag - stats.median(mag, 1, nthreads=nthreads).astype(np.float32)[:, None]
+    )
     limits = stats.subband_limits(nr, chans_per_subband)
     mads, meds = _core.subband_mad(diff, None, limits, stats.MAD_TO_STD, nt)
     cut = float(sigma) * mads
     w = norm_window(window)
     if w > 1:
-        meds = stats.running_median(meds.astype(np.float32), w, 1, mode="mirror",
-                                    nthreads=nthreads)
-        cut = stats.running_median(cut.astype(np.float32), w, 1, mode="mirror",
-                                   nthreads=nthreads)
-    bad, _ = _core.flag_subbands(diff, None, limits, np.ascontiguousarray(meds, np.float64),
-                                 np.ascontiguousarray(cut, np.float64), True, nt)
+        meds = stats.running_median(meds.astype(np.float32), w, 1, mode="mirror", nthreads=nthreads)
+        cut = stats.running_median(cut.astype(np.float32), w, 1, mode="mirror", nthreads=nthreads)
+    bad, _ = _core.flag_subbands(
+        diff,
+        None,
+        limits,
+        np.ascontiguousarray(meds, np.float64),
+        np.ascontiguousarray(cut, np.float64),
+        True,
+        nt,
+    )
     bad[:, 0] = False
     spec[bad] = 0
-    out = to_dtype(stats.irfft(spec, nc, 1, nthreads=nthreads), out_dtype(x, dtype),
-                   nthreads=nthreads)
+    out = to_dtype(
+        stats.irfft(spec, nc, 1, nthreads=nthreads), out_dtype(x, dtype), nthreads=nthreads
+    )
     return (out, bad) if return_mask else out

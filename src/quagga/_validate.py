@@ -13,8 +13,16 @@ KERNEL_DTYPES = (np.dtype(np.uint8), np.dtype(np.uint16), np.dtype(np.float32))
 
 EDGE_MODES = ("reflect", "mirror", "nearest", "constant", "wrap")
 
-_AXIS_NAMES = {"freq": 0, "frequency": 0, "chan": 0, "channel": 0, "channels": 0,
-               "time": 1, "sample": 1, "samples": 1}
+_AXIS_NAMES = {
+    "freq": 0,
+    "frequency": 0,
+    "chan": 0,
+    "channel": 0,
+    "channels": 0,
+    "time": 1,
+    "sample": 1,
+    "samples": 1,
+}
 
 _SEED_MASK = 0xFFFFFFFFFFFFFFFF
 
@@ -78,8 +86,9 @@ def as_mask(mask, shape: tuple[int, ...], *, name: str = "mask") -> np.ndarray |
         try:
             m = np.broadcast_to(m, shape)
         except ValueError:
-            raise ValueError(f"{name} shape {np.shape(mask)} does not match data shape "
-                             f"{shape}") from None
+            raise ValueError(
+                f"{name} shape {np.shape(mask)} does not match data shape {shape}"
+            ) from None
     return np.ascontiguousarray(m)
 
 

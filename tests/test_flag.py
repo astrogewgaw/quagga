@@ -38,8 +38,9 @@ DETECTORS = {
     "patches": lambda x, **k: flag.patches(x, **k),
     "spectral_kurtosis": lambda x, **k: flag.spectral_kurtosis(x, 128, **k),
     "sumthreshold": lambda x, **k: flag.sumthreshold(x, iterations=2, **k),
-    "sumthreshold_median": lambda x, **k: flag.sumthreshold(x, background="median",
-                                                            smoothing=(9, 15), **k),
+    "sumthreshold_median": lambda x, **k: flag.sumthreshold(
+        x, background="median", smoothing=(9, 15), **k
+    ),
     "arpls_st": lambda x, **k: flag.arpls_st(x, **k),
 }
 
@@ -72,8 +73,10 @@ def test_detector_contract(rfi, name, dtype):
 
 
 # ------------------------------------------------------------------ channels
-@pytest.mark.parametrize("stat", ["mean", "median", "std", "mad", "iqr", "skew", "kurtosis",
-                                  "lag1", "dagostino", "jarque_bera"])
+@pytest.mark.parametrize(
+    "stat",
+    ["mean", "median", "std", "mad", "iqr", "skew", "kurtosis", "lag1", "dagostino", "jarque_bera"],
+)
 def test_channels_matches_oracle(stat):
     s = spec(300, 1000, seed=2).narrowband([10, 11, 200], amplitude=2)
     x = s.to_dtype(np.float32)
@@ -83,9 +86,14 @@ def test_channels_matches_oracle(stat):
     n, mean, var, skew, kurt, lag1 = mo
     q = np.quantile(xf, [0.25, 0.5, 0.75], axis=1)
     values = {
-        "mean": mean, "median": q[1], "std": np.sqrt(var),
+        "mean": mean,
+        "median": q[1],
+        "std": np.sqrt(var),
         "mad": np.median(np.abs(xf - q[1][:, None]), axis=1) * MAD,
-        "iqr": (q[2] - q[0]) * stats.IQR_TO_STD, "skew": skew, "kurtosis": kurt, "lag1": lag1,
+        "iqr": (q[2] - q[0]) * stats.IQR_TO_STD,
+        "skew": skew,
+        "kurtosis": kurt,
+        "lag1": lag1,
         "dagostino": np.sqrt(flag._skew_z(skew, n) ** 2 + flag._kurtosis_z(kurt, n) ** 2),
         "jarque_bera": np.sqrt(n / 6 * (skew**2 + kurt**2 / 4)),
     }[stat]
@@ -126,8 +134,12 @@ def test_channels_frames_detrend_and_callables():
     assert list(flag._blocks(4400, 1000)) == [0, 1000, 2000, 3000, 4400]
     assert list(flag._blocks(4500, 1000)) == [0, 1000, 2000, 3000, 4000, 4500]
     assert list(flag._blocks(4600, 1000)) == [0, 1000, 2000, 3000, 4000, 4600]
-    custom = flag.channels(x, lambda b, m: b.max(axis=1) - b.min(axis=1), side="high",
-                           detrend=lambda v: np.full_like(v, np.median(v)))
+    custom = flag.channels(
+        x,
+        lambda b, m: b.max(axis=1) - b.min(axis=1),
+        side="high",
+        detrend=lambda v: np.full_like(v, np.median(v)),
+    )
     assert custom.shape == x.shape
     # A constant channel has undefined skewness: flagged.
     x[5] = 7
@@ -153,8 +165,11 @@ def test_entropy():
 # ---------------------------------------------------------- samples / spectra
 @pytest.mark.parametrize("side", ["both", "high", "low"])
 def test_samples_matches_oracle(side):
-    x = spec(50, 3000, seed=7).impulse([10, 20], amplitude=6, chans=slice(0, 25)
-                                       ).to_dtype(np.float32)
+    x = (
+        spec(50, 3000, seed=7)
+        .impulse([10, 20], amplitude=6, chans=slice(0, 25))
+        .to_dtype(np.float32)
+    )
     got = flag.samples(x, 4.0, side=side)
     xf = x.astype(np.float64)
     med = np.median(xf, axis=1, keepdims=True)
@@ -276,15 +291,17 @@ def test_sumthreshold_core_matches_oracle():
     got = flag._sumthreshold(x, np.zeros(x.shape, bool), 3.0, (1, 2, 4, 8), 1.5, [1, 0], True, 0)
     m = np.zeros(x.shape, bool)
     for w, chi in zip((1, 2, 4, 8), 3.0 / 1.5 ** np.log2([1, 2, 4, 8])):
-        for ax in ([1] if w == 1 else [1, 0]):
+        for ax in [1] if w == 1 else [1, 0]:
             m = ref.sumthreshold_pass(x, m, ax, w, chi, True)
     np.testing.assert_array_equal(got, m)
     # background=None, one iteration: thresholds from the residual's MAD.
     noise = np.median(np.abs(x - np.median(x))) * MAD
-    got2 = flag.sumthreshold(x, 3.0 / noise * noise, windows=(1, 2, 4, 8), background=None,
-                             iterations=1)
-    exp2 = flag._sumthreshold(x, np.zeros(x.shape, bool), 3.0 * noise, (1, 2, 4, 8), 1.5,
-                              [1, 0], True, 0)
+    got2 = flag.sumthreshold(
+        x, 3.0 / noise * noise, windows=(1, 2, 4, 8), background=None, iterations=1
+    )
+    exp2 = flag._sumthreshold(
+        x, np.zeros(x.shape, bool), 3.0 * noise, (1, 2, 4, 8), 1.5, [1, 0], True, 0
+    )
     np.testing.assert_array_equal(got2, exp2)
 
 
@@ -318,7 +335,7 @@ def test_arpls_st_finds_rfi():
     s.impulse([1000], amplitude=6)
     x = s.to_dtype(np.float32)
     m = flag.arpls_st(x)
-    assert m[[100, 101]].all()                  # band RFI: whole channels
-    assert m[300, 500:900].mean() > 0.9         # blob
-    assert m[:, 1000].mean() > 0.9              # broadband burst
+    assert m[[100, 101]].all()  # band RFI: whole channels
+    assert m[300, 500:900].mean() > 0.9  # blob
+    assert m[:, 1000].mean() > 0.9  # broadband burst
     assert m.mean() < 0.15

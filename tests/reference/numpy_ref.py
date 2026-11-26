@@ -146,7 +146,7 @@ def dilate(mask: np.ndarray, st: int, sf: int) -> np.ndarray:
             src = np.zeros_like(m)
             r0, r1 = max(0, -di), min(nr, nr - di)
             c0, c1 = max(0, -dj), min(nc, nc - dj)
-            src[r0:r1, c0:c1] = m[r0 + di:r1 + di, c0 + dj:c1 + dj]
+            src[r0:r1, c0:c1] = m[r0 + di : r1 + di, c0 + dj : c1 + dj]
             out |= src
     return out
 
@@ -173,13 +173,13 @@ def seek_gaussian_filter(x, mask, kernel_n, kernel_m, sigma_n, sigma_m):
     xf = x.astype(np.float64)
     nr, nc = x.shape
     hn, hm = kernel_n // 2, kernel_m // 2
-    k0 = np.exp(-np.arange(-hn, hn + 1) ** 2 / (2 * sigma_n**2))
-    k1 = np.exp(-np.arange(-hm, hm + 1) ** 2 / (2 * sigma_m**2))
+    k0 = np.exp(-(np.arange(-hn, hn + 1) ** 2) / (2 * sigma_n**2))
+    k1 = np.exp(-(np.arange(-hm, hm + 1) ** 2) / (2 * sigma_m**2))
     good = ~mask
     f1 = np.zeros_like(xf)
     for i in range(nr):
         lo, hi = max(0, i - hn), min(nr, i + hn + 1)
-        kk = k0[lo - (i - hn):hi - (i - hn)][:, None]
+        kk = k0[lo - (i - hn) : hi - (i - hn)][:, None]
         num = (good[lo:hi] * xf[lo:hi] * kk).sum(axis=0)
         den = (good[lo:hi] * kk).sum(axis=0)
         with np.errstate(all="ignore"):
@@ -187,15 +187,13 @@ def seek_gaussian_filter(x, mask, kernel_n, kernel_m, sigma_n, sigma_m):
     f2 = np.zeros_like(xf)
     for j in range(nc):
         lo, hi = max(0, j - hm), min(nc, j + hm + 1)
-        kk = k1[lo - (j - hm):hi - (j - hm)][None, :]
+        kk = k1[lo - (j - hm) : hi - (j - hm)][None, :]
         num = (good[:, lo:hi] * f1[:, lo:hi] * kk).sum(axis=1)
         den = (good[:, lo:hi] * kk).sum(axis=1)
         with np.errstate(all="ignore"):
             f2[:, j] = np.where(mask[:, j], 0.0, num / den)
     f2[mask] = xf[mask]
     return f2
-
-
 
 
 def to_int(y, dtype):
@@ -285,10 +283,10 @@ def sumthreshold_pass(x, mask, axis, window, chi, absolute=False):
         valid = ~m[lane] & ~np.isnan(xf[lane])
         v = np.where(valid, xf[lane], 0.0)
         for s in range(max(nwin, 0)):
-            tot = v[s:s + window].sum()
-            cnt = valid[s:s + window].sum()
+            tot = v[s : s + window].sum()
+            cnt = valid[s : s + window].sum()
             if (abs(tot) if absolute else tot) > chi * cnt:
-                out[lane, s:s + window] = True
+                out[lane, s : s + window] = True
     return np.moveaxis(out, -1, axis)
 
 
@@ -308,5 +306,3 @@ def sir(mask, eta, axis):
     m = np.moveaxis(mask.astype(bool), axis, -1)
     out = np.stack([sir_lane(lane, eta) for lane in m])
     return np.moveaxis(out, -1, axis)
-
-

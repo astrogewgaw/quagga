@@ -26,12 +26,14 @@ def dilate(mask, size: int | tuple[int, int] = 3, *, nthreads: int | None = None
         sf = st = int(size)
     else:
         sf, st = size
-    return _core.dilate(m, norm_window(sf, name="size"), norm_window(st, name="size"),
-                        norm_threads(nthreads))
+    return _core.dilate(
+        m, norm_window(sf, name="size"), norm_window(st, name="size"), norm_threads(nthreads)
+    )
 
 
-def sir(mask, eta: float = 0.2, axis: int | str = "both", *,
-        nthreads: int | None = None) -> np.ndarray:
+def sir(
+    mask, eta: float = 0.2, axis: int | str = "both", *, nthreads: int | None = None
+) -> np.ndarray:
     """Scale-invariant rank (SIR) operator (Offringa, van de Gronde & Roerdink
     2012, A&A 539, A95).
 
@@ -59,8 +61,9 @@ def occupancy(mask, axis: int | str = "time") -> np.ndarray:
     return m.mean(axis=norm_axis(axis))
 
 
-def flag_occupancy(mask, max_chan_frac: float | None = 0.5,
-                   max_sample_frac: float | None = 0.5) -> np.ndarray:
+def flag_occupancy(
+    mask, max_chan_frac: float | None = 0.5, max_sample_frac: float | None = 0.5
+) -> np.ndarray:
     """Flag whole channels whose flagged fraction exceeds ``max_chan_frac``
     and whole time samples whose flagged fraction exceeds
     ``max_sample_frac`` (``None`` disables either). Both fractions come from

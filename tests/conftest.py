@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import quagga  # noqa: E402
 from synth import DynSpec  # noqa: E402
 
+
 def pytest_collection_modifyitems(config, items):
     """Reference comparisons (jess, scipy, dpflgr, ...) run locally only.
 

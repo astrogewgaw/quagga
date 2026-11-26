@@ -137,8 +137,9 @@ class DynSpec:
         return self
 
     # ---------------------------------------------------------------- output
-    def to_dtype(self, dtype: np.dtype | type, *, flatten_to: float | None = None,
-                 scale: float | None = None) -> np.ndarray:
+    def to_dtype(
+        self, dtype: np.dtype | type, *, flatten_to: float | None = None, scale: float | None = None
+    ) -> np.ndarray:
         """C-contiguous copy in ``dtype``. Integer output is shifted/scaled to
         sit around ``flatten_to`` (default: 1/4 of full range, as jess does)
         and clipped/rounded."""

@@ -52,8 +52,9 @@ def test_env_var_sets_target():
     baseline = quagga.build_info()["simd_compiled"][-1]
     code = "import quagga; print(quagga.get_simd_target())"
     env = dict(os.environ, QUAGGA_SIMD=baseline)
-    out = subprocess.run([sys.executable, "-c", code], env=env, check=True,
-                         capture_output=True, text=True).stdout.strip()
+    out = subprocess.run(
+        [sys.executable, "-c", code], env=env, check=True, capture_output=True, text=True
+    ).stdout.strip()
     assert out.splitlines()[-1] == baseline
 
 

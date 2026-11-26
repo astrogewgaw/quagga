@@ -42,8 +42,7 @@ def test_numpy_median_baseline(benchmark, spot, axis):
 
 @pytest.mark.parametrize("window", [7, 101, 381, 1001])
 def test_running_median_time(benchmark, spot, window):
-    benchmark.pedantic(stats.running_median, args=(spot, window, "time"), rounds=3,
-                       iterations=1)
+    benchmark.pedantic(stats.running_median, args=(spot, window, "time"), rounds=3, iterations=1)
 
 
 def test_running_median_freq_31(benchmark, spot):

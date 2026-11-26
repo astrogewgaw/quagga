@@ -40,7 +40,7 @@ def peaked(n, seed=0):
     x = np.linspace(0, 1, n)
     base = 100 + 20 * np.sin(6 * x)
     y = base + rng.normal(0, 1, n)
-    y[n // 3:n // 3 + max(1, n // 40)] += 30
+    y[n // 3 : n // 3 + max(1, n // 40)] += 30
     y[2 * n // 3] += 80
     return y, base
 
@@ -49,20 +49,21 @@ def peaked(n, seed=0):
 @pytest.mark.parametrize("lam", [1.0, 1e3, 1e5])
 def test_arpls_matches_dense_oracle(n, lam):
     y, _ = peaked(n, seed=n)
-    np.testing.assert_allclose(bandpass.arpls(y, lam), arpls_oracle(y, lam), rtol=1e-8,
-                               atol=1e-8)
+    np.testing.assert_allclose(bandpass.arpls(y, lam), arpls_oracle(y, lam), rtol=1e-8, atol=1e-8)
 
 
 def test_arpls_mask_nan_batch_threads():
     y, _ = peaked(200)
     mask = np.zeros(200, bool)
     mask[50:60] = True
-    np.testing.assert_allclose(bandpass.arpls(y, 1e3, mask=mask), arpls_oracle(y, 1e3, mask=mask),
-                               rtol=1e-8, atol=1e-8)
+    np.testing.assert_allclose(
+        bandpass.arpls(y, 1e3, mask=mask), arpls_oracle(y, 1e3, mask=mask), rtol=1e-8, atol=1e-8
+    )
     yn = y.copy()
     yn[50:60] = np.nan
-    np.testing.assert_allclose(bandpass.arpls(yn, 1e3), bandpass.arpls(y, 1e3, mask=mask),
-                               rtol=1e-12)
+    np.testing.assert_allclose(
+        bandpass.arpls(yn, 1e3), bandpass.arpls(y, 1e3, mask=mask), rtol=1e-12
+    )
     batch = np.stack([peaked(200, seed=s)[0] for s in range(37)])
     z1 = bandpass.arpls(batch, 1e4, nthreads=1)
     for k in (0, 17, 36):
@@ -80,7 +81,7 @@ def test_fitters_follow_baseline_under_rfi(method):
     base = 100 + 20 * np.sin(6 * x)
     y = base + rng.normal(0, 1, 4096)
     for c in (300, 1200, 2500, 3900):  # narrow RFI spikes
-        y[c:c + 8] += 40
+        y[c : c + 8] += 40
     kw = {"lam": 1e5} if method == "arpls" else {}
     fit = bandpass.fit(y, method, **kw)
     tol = {"poly": 2.5, "cheb": 2.5}.get(method, 1.5)
@@ -128,8 +129,7 @@ def bspline_scalar(xv, t, k, j):
     if t[j + k] > t[j]:
         out += (xv - t[j]) / (t[j + k] - t[j]) * bspline_scalar(xv, t, k - 1, j)
     if t[j + k + 1] > t[j + 1]:
-        out += (t[j + k + 1] - xv) / (t[j + k + 1] - t[j + 1]) * bspline_scalar(xv, t, k - 1,
-                                                                                 j + 1)
+        out += (t[j + k + 1] - xv) / (t[j + k + 1] - t[j + 1]) * bspline_scalar(xv, t, k - 1, j + 1)
     return out
 
 

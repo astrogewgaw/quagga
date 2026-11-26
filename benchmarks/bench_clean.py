@@ -52,11 +52,13 @@ def test_bandpass_fit_4096_lanes(benchmark, method):
 
 
 def test_pipeline(benchmark, spot):
-    pipe = quagga.Pipeline([
-        flag.patches,
-        (flag.channels, {"stat": ("std", "kurtosis")}),
-        clean.zero_dm,
-        (flag.sumthreshold, {"iterations": 1}),
-        (clean.fill, {"method": "noise"}),
-    ])
+    pipe = quagga.Pipeline(
+        [
+            flag.patches,
+            (flag.channels, {"stat": ("std", "kurtosis")}),
+            clean.zero_dm,
+            (flag.sumthreshold, {"iterations": 1}),
+            (clean.fill, {"method": "noise"}),
+        ]
+    )
     run(benchmark, pipe, spot)

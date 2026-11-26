@@ -37,10 +37,12 @@ def test_gaussianity_z_scores_vs_scipy():
     x = np.random.default_rng(0).gamma(4.0, size=(1000, 40))
     sk = scipy_stats.skew(x, axis=0)
     ku = scipy_stats.kurtosis(x, axis=0)
-    np.testing.assert_allclose(flag._skew_z(sk, 1000), scipy_stats.skewtest(x, axis=0).statistic,
-                               rtol=1e-10)
-    np.testing.assert_allclose(flag._kurtosis_z(ku, 1000),
-                               scipy_stats.kurtosistest(x, axis=0).statistic, rtol=1e-10)
+    np.testing.assert_allclose(
+        flag._skew_z(sk, 1000), scipy_stats.skewtest(x, axis=0).statistic, rtol=1e-10
+    )
+    np.testing.assert_allclose(
+        flag._kurtosis_z(ku, 1000), scipy_stats.kurtosistest(x, axis=0).statistic, rtol=1e-10
+    )
 
 
 def test_dagostino_stat_vs_scipy_normaltest():
@@ -59,8 +61,11 @@ def test_bspline_basis_vs_scipy():
         tt, _, _ = interp.splrep(np.linspace(0, n, nk), np.zeros(nk), k=3)
         np.testing.assert_allclose(t, tt)
         xs = np.arange(n, dtype=float)
-        np.testing.assert_allclose(bandpass.bspline_basis(xs, t),
-                                   interp.BSpline.design_matrix(xs, t, 3).toarray(), atol=1e-14)
+        np.testing.assert_allclose(
+            bandpass.bspline_basis(xs, t),
+            interp.BSpline.design_matrix(xs, t, 3).toarray(),
+            atol=1e-14,
+        )
 
 
 # ----------------------------------------------------------------- iqrm
@@ -102,7 +107,7 @@ def peaked(n, seed=0):
     rng = np.random.default_rng(seed)
     x = np.linspace(0, 1, n)
     y = 100 + 20 * np.sin(6 * x) + rng.normal(0, 1, n)
-    y[n // 3:n // 3 + max(1, n // 50)] += 30
+    y[n // 3 : n // 3 + max(1, n // 50)] += 30
     return y
 
 
@@ -117,8 +122,9 @@ def test_arpls_vs_jess(n, lam):
 @pytest.mark.parametrize("modes", [1, 2, 5])
 def test_zero_dm_fourier_vs_jess(modes):
     x = DynSpec.noise(256, 500, seed=4, mean=100, std=5).to_dtype(np.float32)
-    expected = J.zero_dm_fft(x.T.astype(np.float64), modes_to_zero=modes,
-                             return_same_dtype=False).dynamic_spectra
+    expected = J.zero_dm_fft(
+        x.T.astype(np.float64), modes_to_zero=modes, return_same_dtype=False
+    ).dynamic_spectra
     got = clean.zero_dm(x, method="fourier", modes=modes)
     np.testing.assert_allclose(got, expected.T, atol=2e-3)
 
@@ -147,7 +153,6 @@ def test_ksigma_vs_jess(scale, seed):
 def test_gaussian_background_vs_jess():
     x = DynSpec.noise(128, 200, seed=5).to_dtype(np.float32).astype(np.float64)
     mask = np.random.default_rng(4).random(x.shape) < 0.05
-    expected = su.gaussian_filter(x.T, mask.T, kernel_m=40, kernel_n=20, sigma_m=7.5,
-                                  sigma_n=15.0)
+    expected = su.gaussian_filter(x.T, mask.T, kernel_m=40, kernel_n=20, sigma_m=7.5, sigma_n=15.0)
     got = stats.gaussian_filter(x.astype(np.float32), (7.5, 15.0), size=(40, 20), mask=mask)
     np.testing.assert_allclose(got, expected.T, atol=1e-4)

@@ -46,8 +46,19 @@ __all__ = [
 ]
 
 #: Statistics accepted by :func:`channels`.
-CHANNEL_STATS = ("mean", "median", "std", "mad", "iqr", "skew", "kurtosis", "lag1",
-                 "dagostino", "jarque_bera", "entropy")
+CHANNEL_STATS = (
+    "mean",
+    "median",
+    "std",
+    "mad",
+    "iqr",
+    "skew",
+    "kurtosis",
+    "lag1",
+    "dagostino",
+    "jarque_bera",
+    "entropy",
+)
 
 # Level / spread statistics scale with a channel's gain: detrended by ratio.
 _RATIO_STATS = ("mean", "median", "std", "mad", "iqr")
@@ -91,8 +102,7 @@ def _robust(v: np.ndarray, method: str = "mad") -> tuple[float, float]:
     width = 4.0 * rms / v.size ** (1.0 / 3.0)
     lo = float(v.min())
     nbins = int((float(v.max()) - lo) / width) + 1
-    hist = np.bincount(np.minimum(((v - lo) / width).astype(np.int64), nbins - 1),
-                       minlength=nbins)
+    hist = np.bincount(np.minimum(((v - lo) / width).astype(np.int64), nbins - 1), minlength=nbins)
     mode = int(np.argmax(hist))
     half = hist[mode] / 2.0
     right = mode
@@ -177,8 +187,13 @@ def _skew_z(skew, n):
     n = np.asarray(n, dtype=np.float64)
     with np.errstate(all="ignore"):
         y = b2 * np.sqrt(((n + 1) * (n + 3)) / (6.0 * (n - 2)))
-        beta2 = (3.0 * (n * n + 27 * n - 70) * (n + 1) * (n + 3)
-                 / ((n - 2.0) * (n + 5) * (n + 7) * (n + 9)))
+        beta2 = (
+            3.0
+            * (n * n + 27 * n - 70)
+            * (n + 1)
+            * (n + 3)
+            / ((n - 2.0) * (n + 5) * (n + 7) * (n + 9))
+        )
         w2 = -1 + np.sqrt(2 * (beta2 - 1))
         delta = 1 / np.sqrt(0.5 * np.log(w2))
         alpha = np.sqrt(2.0 / (w2 - 1))
@@ -196,13 +211,18 @@ def _kurtosis_z(kurt, n):
         e = 3.0 * (n - 1) / (n + 1)
         varb2 = 24.0 * n * (n - 2) * (n - 3) / ((n + 1) * (n + 1.0) * (n + 3) * (n + 5))
         xx = (b2 - e) / np.sqrt(varb2)
-        sb1 = (6.0 * (n * n - 5 * n + 2) / ((n + 7) * (n + 9))
-               * np.sqrt((6.0 * (n + 3) * (n + 5)) / (n * (n - 2) * (n - 3))))
+        sb1 = (
+            6.0
+            * (n * n - 5 * n + 2)
+            / ((n + 7) * (n + 9))
+            * np.sqrt((6.0 * (n + 3) * (n + 5)) / (n * (n - 2) * (n - 3)))
+        )
         a = 6.0 + 8.0 / sb1 * (2.0 / sb1 + np.sqrt(1 + 4.0 / (sb1**2)))
         term1 = 1 - 2 / (9.0 * a)
         denom = 1 + xx * np.sqrt(2 / (a - 4.0))
-        term2 = np.sign(denom) * np.where(denom == 0.0, np.nan,
-                                          np.power((1 - 2.0 / a) / np.abs(denom), 1 / 3.0))
+        term2 = np.sign(denom) * np.where(
+            denom == 0.0, np.nan, np.power((1 - 2.0 / a) / np.abs(denom), 1 / 3.0)
+        )
         z = (term1 - term2) / np.sqrt(2 / (9.0 * a))
     return np.where(n < 5, np.nan, z)
 
@@ -213,9 +233,10 @@ def _entropy(x: np.ndarray, m) -> np.ndarray:
     if m is None and x.dtype == np.uint8:
         counts = np.zeros((nr, 256), dtype=np.int64)
         for r0 in range(0, nr, 256):
-            blk = x[r0:r0 + 256].astype(np.int64) + (np.arange(min(256, nr - r0))[:, None] * 256)
-            counts[r0:r0 + 256] = np.bincount(blk.ravel(), minlength=blk.shape[0] * 256
-                                              ).reshape(-1, 256)
+            blk = x[r0 : r0 + 256].astype(np.int64) + (np.arange(min(256, nr - r0))[:, None] * 256)
+            counts[r0 : r0 + 256] = np.bincount(blk.ravel(), minlength=blk.shape[0] * 256).reshape(
+                -1, 256
+            )
         with np.errstate(divide="ignore", invalid="ignore"):
             p = counts / counts.sum(axis=1, keepdims=True)
             return -np.sum(np.where(p > 0, p * np.log(p), 0.0), axis=1)
@@ -269,10 +290,19 @@ def _iqrm(values: np.ndarray, radius: int, threshold: float) -> np.ndarray:
     return _core.iqrm_mask(v, int(radius), float(threshold))
 
 
-def channels(data, stat: str | Callable | Sequence[str | Callable] = "std", sigma: float = 4.0,
-             *, frame: int | None = None, method: str = "zscore",
-             detrend: str | Callable | None = "median", side: str = "both",
-             radius: int | None = None, mask=None, nthreads: int | None = None) -> np.ndarray:
+def channels(
+    data,
+    stat: str | Callable | Sequence[str | Callable] = "std",
+    sigma: float = 4.0,
+    *,
+    frame: int | None = None,
+    method: str = "zscore",
+    detrend: str | Callable | None = "median",
+    side: str = "both",
+    radius: int | None = None,
+    mask=None,
+    nthreads: int | None = None,
+) -> np.ndarray:
     """Flag channels whose statistic stands out from the rest of the band.
 
     For every channel (or, with ``frame``, every block of ``frame`` samples
@@ -323,8 +353,9 @@ def channels(data, stat: str | Callable | Sequence[str | Callable] = "std", sigm
     if method not in ("zscore", "iqrm"):
         raise ValueError(f"method must be 'zscore' or 'iqrm'; got {method!r}")
     edges = _blocks(nc, frame)
-    values = _per_block(x, m, edges,
-                        lambda xb, mb: tuple(_row_stat(n, xb, mb, nthreads) for n in names))
+    values = _per_block(
+        x, m, edges, lambda xb, mb: tuple(_row_stat(n, xb, mb, nthreads) for n in names)
+    )
     flags = np.zeros((len(edges) - 1, nr), dtype=bool)
     for name, v in zip(names, values):
         bad = ~np.isfinite(v)
@@ -350,8 +381,16 @@ def channels(data, stat: str | Callable | Sequence[str | Callable] = "std", sigm
 
 
 # ------------------------------------------------------- time / frequency
-def samples(data, sigma: float = 5.0, *, window: int | None = None, frame: int | None = None,
-            side: str = "both", mask=None, nthreads: int | None = None) -> np.ndarray:
+def samples(
+    data,
+    sigma: float = 5.0,
+    *,
+    window: int | None = None,
+    frame: int | None = None,
+    side: str = "both",
+    mask=None,
+    nthreads: int | None = None,
+) -> np.ndarray:
     """Flag outliers in each channel's time series.
 
     Each channel's baseline is its median (``window=None``) or a running
@@ -366,8 +405,9 @@ def samples(data, sigma: float = 5.0, *, window: int | None = None, frame: int |
     side = norm_side(side)
     nc = x.shape[1]
     if window is not None:
-        base = stats.running_median(x, norm_window(window), 1, mode="reflect", mask=m,
-                                    nthreads=nthreads)
+        base = stats.running_median(
+            x, norm_window(window), 1, mode="reflect", mask=m, nthreads=nthreads
+        )
         r = x.astype(np.float32) - base
     else:
         r = x.astype(np.float32)
@@ -375,20 +415,37 @@ def samples(data, sigma: float = 5.0, *, window: int | None = None, frame: int |
     if rm is not None or np.isnan(r).any():
         rm = np.isnan(r) if m is None else (m | np.isnan(r))
     edges = _blocks(nc, frame)
-    scale, centre = _per_block(r, rm, edges, lambda xb, mb: stats.mad(
-        xb, 1, mask=mb, scale="normal", return_median=True, nthreads=nthreads))
+    scale, centre = _per_block(
+        r,
+        rm,
+        edges,
+        lambda xb, mb: stats.mad(
+            xb, 1, mask=mb, scale="normal", return_median=True, nthreads=nthreads
+        ),
+    )
     out = np.empty(x.shape, dtype=bool)
     for b, (c0, c1) in enumerate(zip(edges[:-1], edges[1:])):
-        out[:, c0:c1] = _outliers(r[:, c0:c1] - centre[b, :, None].astype(np.float32),
-                                  (float(sigma) * scale[b, :, None]).astype(np.float32), side)
+        out[:, c0:c1] = _outliers(
+            r[:, c0:c1] - centre[b, :, None].astype(np.float32),
+            (float(sigma) * scale[b, :, None]).astype(np.float32),
+            side,
+        )
     if m is not None:
         np.greater(out, m, out=out)
     return out
 
 
-def spectra(data, sigma: float = 3.0, *, chans_per_subband: int = 256,
-            window: int | None = None, iterations: int = 2, side: str = "both", mask=None,
-            nthreads: int | None = None) -> np.ndarray:
+def spectra(
+    data,
+    sigma: float = 3.0,
+    *,
+    chans_per_subband: int = 256,
+    window: int | None = None,
+    iterations: int = 2,
+    side: str = "both",
+    mask=None,
+    nthreads: int | None = None,
+) -> np.ndarray:
     """Flag outliers within each spectrum, per subband of channels.
 
     Each channel's median over time is removed (so the bandpass shape does
@@ -420,19 +477,36 @@ def spectra(data, sigma: float = 3.0, *, chans_per_subband: int = 256,
         mads, meds = _core.subband_mad(d, cur, limits, stats.MAD_TO_STD, nt)
         cut = float(sigma) * mads
         if window is not None and norm_window(window) > 1:
-            meds = stats.running_median(meds.astype(np.float32), int(window), 1, mode="reflect",
-                                        nthreads=nthreads).astype(np.float64)
-            cut = stats.running_median(cut.astype(np.float32), int(window), 1, mode="reflect",
-                                       nthreads=nthreads).astype(np.float64)
-        hit, _ = _core.flag_subbands(d, cur, limits, np.ascontiguousarray(meds),
-                                     np.ascontiguousarray(cut), side == "both", nt)
+            meds = stats.running_median(
+                meds.astype(np.float32), int(window), 1, mode="reflect", nthreads=nthreads
+            ).astype(np.float64)
+            cut = stats.running_median(
+                cut.astype(np.float32), int(window), 1, mode="reflect", nthreads=nthreads
+            ).astype(np.float64)
+        hit, _ = _core.flag_subbands(
+            d,
+            cur,
+            limits,
+            np.ascontiguousarray(meds),
+            np.ascontiguousarray(cut),
+            side == "both",
+            nt,
+        )
         flags |= hit
     return _new(flags, m, x.shape)
 
 
-def broadband(data, sigma: float = 3.0, *, window: int | None = None, method: str = "mad",
-              consecutive: int = 1, side: str = "both", mask=None,
-              nthreads: int | None = None) -> np.ndarray:
+def broadband(
+    data,
+    sigma: float = 3.0,
+    *,
+    window: int | None = None,
+    method: str = "mad",
+    consecutive: int = 1,
+    side: str = "both",
+    mask=None,
+    nthreads: int | None = None,
+) -> np.ndarray:
     """Flag time samples whose zero-DM value (mean over unflagged channels)
     is an outlier.
 
@@ -450,9 +524,14 @@ def broadband(data, sigma: float = 3.0, *, window: int | None = None, method: st
     side = norm_side(side)
     z = stats.moments(x, 0, mask=m, nthreads=nthreads).mean
     if window is not None:
-        z = z - stats.running_median(z[None, :].astype(np.float32), norm_window(window), 1,
-                                     mode="constant", cval=np.nan,
-                                     nthreads=nthreads)[0].astype(np.float64)
+        z = z - stats.running_median(
+            z[None, :].astype(np.float32),
+            norm_window(window),
+            1,
+            mode="constant",
+            cval=np.nan,
+            nthreads=nthreads,
+        )[0].astype(np.float64)
     c, s = _robust(z, method)
     hit = _outliers(z - c, float(sigma) * s, side)
     if consecutive == 2:
@@ -475,8 +554,17 @@ def patches(data, *, mask=None, nthreads: int | None = None) -> np.ndarray:
 
 
 # ------------------------------------------------------- spectral kurtosis
-def spectral_kurtosis(data, m: int, sigma: float = 3.0, *, n: int = 1, d: float = 1.0,
-                      mask=None, return_values: bool = False, nthreads: int | None = None):
+def spectral_kurtosis(
+    data,
+    m: int,
+    sigma: float = 3.0,
+    *,
+    n: int = 1,
+    d: float = 1.0,
+    mask=None,
+    return_values: bool = False,
+    nthreads: int | None = None,
+):
     """Flag blocks of ``m`` samples whose spectral kurtosis is not that of
     Gaussian noise (Nita & Gary 2010).
 
@@ -521,12 +609,13 @@ def _thresholds(chi_1: float, windows: Sequence[int], rho: float) -> np.ndarray:
     return float(chi_1) / float(rho) ** np.log2(np.asarray(windows, dtype=np.float64))
 
 
-def _sumthreshold(r: np.ndarray, m: np.ndarray, chi_1: float, windows, rho: float, axes,
-                  absolute: bool, nt: int) -> np.ndarray:
+def _sumthreshold(
+    r: np.ndarray, m: np.ndarray, chi_1: float, windows, rho: float, axes, absolute: bool, nt: int
+) -> np.ndarray:
     """Offringa passes on residual r (NaN = invalid), starting from mask m."""
     for w, chi in zip(windows, _thresholds(chi_1, windows, rho)):
         w = norm_window(w)
-        for ax in (axes[:1] if w == 1 else axes):
+        for ax in axes[:1] if w == 1 else axes:
             m, _ = _core.sumthreshold_pass(r, m, ax, w, float(chi), absolute, nt)
     return m
 
@@ -539,18 +628,25 @@ def _background(v, kind, smoothing, m, nthreads) -> np.ndarray:
         return stats.gaussian_filter(v, sig, mask=m, restore_masked=False, nthreads=nthreads)
     if kind == "median":
         sf, st = (31, 31) if smoothing is None else (int(smoothing[0]), int(smoothing[1]))
-        b = stats.running_median(v, norm_window(st), 1, mode="reflect", mask=m,
-                                 nthreads=nthreads)
+        b = stats.running_median(v, norm_window(st), 1, mode="reflect", mask=m, nthreads=nthreads)
         return stats.running_median(b, norm_window(sf), 0, mode="reflect", nthreads=nthreads)
     raise ValueError(f"background must be 'gaussian', 'median' or None; got {kind!r}")
 
 
-def sumthreshold(data, sigma: float = 6.0, *,
-                 windows: Sequence[int] = (1, 2, 4, 8, 16, 32, 64), rho: float = 1.5,
-                 background: str | None = "gaussian",
-                 smoothing: tuple[float, float] | None = None, iterations: int = 3,
-                 axes: Sequence[int | str] = ("time", "freq"), side: str = "both", mask=None,
-                 nthreads: int | None = None) -> np.ndarray:
+def sumthreshold(
+    data,
+    sigma: float = 6.0,
+    *,
+    windows: Sequence[int] = (1, 2, 4, 8, 16, 32, 64),
+    rho: float = 1.5,
+    background: str | None = "gaussian",
+    smoothing: tuple[float, float] | None = None,
+    iterations: int = 3,
+    axes: Sequence[int | str] = ("time", "freq"),
+    side: str = "both",
+    mask=None,
+    nthreads: int | None = None,
+) -> np.ndarray:
     """SumThreshold (Offringa et al. 2010) on the residual after background
     removal.
 
@@ -597,8 +693,16 @@ def sumthreshold(data, sigma: float = 6.0, *,
         if not noise > 0:
             break
         factor = 2.0 ** ((n - 1 - it) / (n - 1)) if n > 1 else 1.0
-        found = _sumthreshold(np.ascontiguousarray(r), cur.copy(), sigma * noise * factor,
-                              windows, rho, ax, side == "both", nt)
+        found = _sumthreshold(
+            np.ascontiguousarray(r),
+            cur.copy(),
+            sigma * noise * factor,
+            windows,
+            rho,
+            ax,
+            side == "both",
+            nt,
+        )
         flags |= found & ~base
     return _new(flags, m0, x.shape)
 
@@ -642,9 +746,17 @@ def _ksigma(values, bins: int = 50) -> float:
     return float(np.exp((lo + hi) / 2))
 
 
-def arpls_st(data, *, lam: float = 1e5, line_sigma: float = 2.0, blob_sigma: float = 5.0,
-             windows: Sequence[int] = (1, 2, 4, 8, 16, 32, 64), rho: float = 1.5, mask=None,
-             nthreads: int | None = None) -> np.ndarray:
+def arpls_st(
+    data,
+    *,
+    lam: float = 1e5,
+    line_sigma: float = 2.0,
+    blob_sigma: float = 5.0,
+    windows: Sequence[int] = (1, 2, 4, 8, 16, 32, 64),
+    rho: float = 1.5,
+    mask=None,
+    nthreads: int | None = None,
+) -> np.ndarray:
     """ArPLS-SumThreshold (Zeng et al. 2021): band RFI from the bandpass,
     then blob RFI from the dynamic spectrum.
 
@@ -671,8 +783,9 @@ def arpls_st(data, *, lam: float = 1e5, line_sigma: float = 2.0, blob_sigma: flo
     base = bandpass.arpls(np.where(ok, bp, 0.0), lam, mask=~ok, nthreads=nthreads)
     resid = bp - base
     col = np.ascontiguousarray(np.where(ok, resid, np.nan)[:, None])
-    line = _sumthreshold(col, np.zeros(col.shape, bool), line_sigma * _ksigma(resid), windows,
-                         rho, [0], False, nt)[:, 0]
+    line = _sumthreshold(
+        col, np.zeros(col.shape, bool), line_sigma * _ksigma(resid), windows, rho, [0], False, nt
+    )[:, 0]
     bp = np.where(line | ~ok, base, bp)
     out = np.zeros(x.shape, dtype=bool)
     keep = np.flatnonzero(~line)
@@ -682,7 +795,15 @@ def arpls_st(data, *, lam: float = 1e5, line_sigma: float = 2.0, blob_sigma: flo
         if mk is not None:
             blob[mk] = np.nan
         chi = blob_sigma * _ksigma(blob)
-        out[keep] = _sumthreshold(np.ascontiguousarray(blob), np.zeros(blob.shape, bool), chi,
-                                  windows, rho, [1, 0], False, nt)
+        out[keep] = _sumthreshold(
+            np.ascontiguousarray(blob),
+            np.zeros(blob.shape, bool),
+            chi,
+            windows,
+            rho,
+            [1, 0],
+            False,
+            nt,
+        )
     out[line] = True
     return _new(out, m, x.shape)
