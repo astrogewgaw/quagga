@@ -12,29 +12,30 @@ import pytest
 
 import quagga
 
-# (nsamples, nchans, dtype): realistic survey block sizes.
+# (nchans, nsamples, dtype): realistic survey block sizes.
 SIZES = {
-    "spotlight-u8": (8192, 4096, np.uint8),      # SPOTLIGHT beam block
-    "spotlight-f32": (8192, 4096, np.float32),
-    "long-f32": (65536, 1024, np.float32),
-    "greenburst-u8": (65536, 336, np.uint8),     # small nchans, long gulp
+    "spotlight-u8": (4096, 8192, np.uint8),      # SPOTLIGHT beam block
+    "spotlight-f32": (4096, 8192, np.float32),
+    "long-f32": (1024, 65536, np.float32),
+    "greenburst-u8": (336, 65536, np.uint8),     # small nchans, long gulp
 }
 
 
-def make_block(nsamples: int, nchans: int, dtype, seed: int = 0) -> np.ndarray:
+def make_block(nchans: int, nsamples: int, dtype, seed: int = 0) -> np.ndarray:
+    """Noise of shape (nchans, nsamples); integers centred on 1/4 of range."""
     rng = np.random.default_rng(seed)
     dtype = np.dtype(dtype)
     if dtype.kind == "f":
-        return rng.standard_normal((nsamples, nchans), dtype=np.float32).astype(dtype)
+        return rng.standard_normal((nchans, nsamples), dtype=np.float32).astype(dtype)
     center = (np.iinfo(dtype).max + 1) / 4
-    x = rng.normal(center, center / 8, size=(nsamples, nchans))
+    x = rng.normal(center, center / 8, size=(nchans, nsamples))
     return np.clip(np.rint(x), 0, np.iinfo(dtype).max).astype(dtype)
 
 
 @pytest.fixture(params=list(SIZES), scope="session")
 def block(request) -> np.ndarray:
-    nsamples, nchans, dtype = SIZES[request.param]
-    return make_block(nsamples, nchans, dtype)
+    nchans, nsamples, dtype = SIZES[request.param]
+    return make_block(nchans, nsamples, dtype)
 
 
 @pytest.fixture(params=quagga.build_info()["simd_available"])
