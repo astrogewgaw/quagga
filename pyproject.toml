@@ -53,9 +53,6 @@ QUAGGA_OPENMP = "ON"
 QUAGGA_SIMD_DISPATCH = "ON"
 QUAGGA_NATIVE = "OFF"
 
-[tool.ruff]
-line-length = 100
-
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 python_files = ["test_*.py", "bench_*.py"]

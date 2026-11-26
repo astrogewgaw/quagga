@@ -67,7 +67,12 @@ class Moments(NamedTuple):
 
 
 def moments(
-    data, axis: int | str = -1, *, mask=None, ddof: float = 0.0, nthreads: int | None = None
+    data,
+    axis: int | str = -1,
+    *,
+    mask=None,
+    ddof: float = 0.0,
+    nthreads: int | None = None,
 ) -> Moments:
     """Count, mean, variance, skewness, excess kurtosis and lag-1
     autocorrelation of valid samples.
@@ -82,7 +87,9 @@ def moments(
     """
     x = as_dynspec(data)
     m = as_mask(mask, x.shape)
-    return Moments(*_core.moments(x, m, norm_axis(axis), float(ddof), norm_threads(nthreads)))
+    return Moments(
+        *_core.moments(x, m, norm_axis(axis), float(ddof), norm_threads(nthreads))
+    )
 
 
 def quantile(
@@ -106,7 +113,9 @@ def quantile(
     return out[0] if scalar else out
 
 
-def median(data, axis: int | str = -1, *, mask=None, nthreads: int | None = None) -> np.ndarray:
+def median(
+    data, axis: int | str = -1, *, mask=None, nthreads: int | None = None
+) -> np.ndarray:
     """Median of valid samples (even counts average the two middle values)."""
     return quantile(data, 0.5, axis, mask=mask, nthreads=nthreads)
 
@@ -137,7 +146,12 @@ def mad(
 
 
 def iqr(
-    data, axis: int | str = -1, *, mask=None, scale: float | str = 1.0, nthreads: int | None = None
+    data,
+    axis: int | str = -1,
+    *,
+    mask=None,
+    scale: float | str = 1.0,
+    nthreads: int | None = None,
 ) -> np.ndarray:
     """Interquartile range (q75 - q25) * scale; ``scale="normal"`` uses
     :data:`IQR_TO_STD`."""
@@ -288,7 +302,11 @@ def gaussian_filter(
     """
     x = as_dynspec(data)
     m = as_mask(mask, x.shape)
-    sig = (float(sigma), float(sigma)) if np.ndim(sigma) == 0 else tuple(map(float, sigma))
+    sig = (
+        (float(sigma), float(sigma))
+        if np.ndim(sigma) == 0
+        else tuple(map(float, sigma))
+    )
     sizes = (size, size) if size is None or np.ndim(size) == 0 else tuple(size)
     nt = norm_threads(nthreads)
     out = x.astype(np.float32, copy=True)
@@ -308,7 +326,11 @@ def gaussian_filter(
 
 
 def savgol_coeffs(
-    window: int, polyorder: int, deriv: int = 0, delta: float = 1.0, pos: int | None = None
+    window: int,
+    polyorder: int,
+    deriv: int = 0,
+    delta: float = 1.0,
+    pos: int | None = None,
 ) -> np.ndarray:
     """Savitzky–Golay correlation weights, as
     ``scipy.signal.savgol_coeffs(window, polyorder, deriv, delta, pos,
@@ -321,7 +343,9 @@ def savgol_coeffs(
     p = -1 if pos is None else int(pos)
     if pos is not None and not 0 <= p < window:
         raise ValueError(f"pos must be in [0, window); got {pos}")
-    return _core.savgol_coeffs(norm_window(window), int(polyorder), int(deriv), float(delta), p)
+    return _core.savgol_coeffs(
+        norm_window(window), int(polyorder), int(deriv), float(delta), p
+    )
 
 
 def savgol_filter(
@@ -351,15 +375,22 @@ def savgol_filter(
     out = correlate1d(data, w, ax, mode="nearest", nthreads=nthreads)
     n = out.shape[ax]
     if window > n:
-        raise ValueError(f"mode='interp' needs window <= {n} (the length along axis {axis})")
+        raise ValueError(
+            f"mode='interp' needs window <= {n} (the length along axis {axis})"
+        )
     h = window // 2
     nr = window - 1 - h
     if h == 0 and nr == 0:
         return out
     x = as_dynspec(data)
-    left = np.array([savgol_coeffs(window, polyorder, deriv, delta, k) for k in range(h)])
+    left = np.array(
+        [savgol_coeffs(window, polyorder, deriv, delta, k) for k in range(h)]
+    )
     right = np.array(
-        [savgol_coeffs(window, polyorder, deriv, delta, window - nr + k) for k in range(nr)]
+        [
+            savgol_coeffs(window, polyorder, deriv, delta, window - nr + k)
+            for k in range(nr)
+        ]
     )
     if ax == 0:
         head = x[:window].astype(np.float64)
@@ -430,7 +461,9 @@ def rfft(
     return f(x, norm_axis(axis), norm_threads(nthreads))
 
 
-def irfft(spectrum, n: int, axis: int | str = -1, *, nthreads: int | None = None) -> np.ndarray:
+def irfft(
+    spectrum, n: int, axis: int | str = -1, *, nthreads: int | None = None
+) -> np.ndarray:
     """Inverse of :func:`rfft` with ``n`` real outputs along ``axis``
     (``numpy.fft.irfft(spectrum, n, axis)``; extra coefficients are ignored,
     missing ones are taken as zero). float32 for complex64 input, float64

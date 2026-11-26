@@ -41,7 +41,9 @@ def test_gaussianity_z_scores_vs_scipy():
         flag._skew_z(sk, 1000), scipy_stats.skewtest(x, axis=0).statistic, rtol=1e-10
     )
     np.testing.assert_allclose(
-        flag._kurtosis_z(ku, 1000), scipy_stats.kurtosistest(x, axis=0).statistic, rtol=1e-10
+        flag._kurtosis_z(ku, 1000),
+        scipy_stats.kurtosistest(x, axis=0).statistic,
+        rtol=1e-10,
     )
 
 
@@ -49,7 +51,9 @@ def test_dagostino_stat_vs_scipy_normaltest():
     x = DynSpec.noise(40, 3000, seed=1).to_dtype(np.float32)
     x[5] = np.random.default_rng(2).exponential(size=3000)
     mo = stats.moments(x)
-    got = np.sqrt(flag._skew_z(mo.skew, mo.n) ** 2 + flag._kurtosis_z(mo.kurt, mo.n) ** 2)
+    got = np.sqrt(
+        flag._skew_z(mo.skew, mo.n) ** 2 + flag._kurtosis_z(mo.kurt, mo.n) ** 2
+    )
     expected = np.sqrt(scipy_stats.normaltest(x.astype(np.float64), axis=1).statistic)
     np.testing.assert_allclose(got, expected, rtol=1e-6)
     assert flag.channels(x, "dagostino", side="high")[5].all()
@@ -153,6 +157,10 @@ def test_ksigma_vs_jess(scale, seed):
 def test_gaussian_background_vs_jess():
     x = DynSpec.noise(128, 200, seed=5).to_dtype(np.float32).astype(np.float64)
     mask = np.random.default_rng(4).random(x.shape) < 0.05
-    expected = su.gaussian_filter(x.T, mask.T, kernel_m=40, kernel_n=20, sigma_m=7.5, sigma_n=15.0)
-    got = stats.gaussian_filter(x.astype(np.float32), (7.5, 15.0), size=(40, 20), mask=mask)
+    expected = su.gaussian_filter(
+        x.T, mask.T, kernel_m=40, kernel_n=20, sigma_m=7.5, sigma_n=15.0
+    )
+    got = stats.gaussian_filter(
+        x.astype(np.float32), (7.5, 15.0), size=(40, 20), mask=mask
+    )
     np.testing.assert_allclose(got, expected.T, atol=1e-4)

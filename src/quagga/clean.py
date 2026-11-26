@@ -40,7 +40,9 @@ FILL_METHODS = ("constant", "mean", "median", "noise")
 def _f32(v) -> np.ndarray | None:
     if v is None:
         return None
-    return np.ascontiguousarray(np.asarray(v, dtype=np.float64).reshape(-1), dtype=np.float32)
+    return np.ascontiguousarray(
+        np.asarray(v, dtype=np.float64).reshape(-1), dtype=np.float32
+    )
 
 
 def _affine(x, m, a, b, c, r, dtype, nthreads, keep_masked=True) -> np.ndarray:
@@ -123,18 +125,28 @@ def zero_dm(
     elif method == "regress":
         z = stats.moments(x, 0, mask=m, nthreads=nthreads).mean
     else:
-        raise ValueError(f"method must be 'mean', 'median', 'regress' or 'fourier'; got {method!r}")
+        raise ValueError(
+            f"method must be 'mean', 'median', 'regress' or 'fourier'; got {method!r}"
+        )
     z = _fill_nan(z)  # samples flagged in every channel
     zc = z - z.mean()
     if method == "regress":
-        slope, _ = _core.regress_rows(x, m, np.ascontiguousarray(zc), norm_threads(nthreads))
+        slope, _ = _core.regress_rows(
+            x, m, np.ascontiguousarray(zc), norm_threads(nthreads)
+        )
         return _affine(x, m, None, -slope, None, zc, dtype, nthreads)
     return _affine(x, m, None, np.full(nr, -1.0), None, zc, dtype, nthreads)
 
 
 # ----------------------------------------------------------------- detrend
 def detrend(
-    data, window: int, *, method: str = "median", mask=None, dtype=None, nthreads: int | None = None
+    data,
+    window: int,
+    *,
+    method: str = "median",
+    mask=None,
+    dtype=None,
+    nthreads: int | None = None,
 ) -> np.ndarray:
     """Remove slow variations along time, keeping each channel's level.
 
@@ -158,21 +170,32 @@ def detrend(
         level = stats.median(x, 1, mask=m, nthreads=nthreads)
         y = x.astype(np.float32) - base
         y += _fill_nan(level).astype(np.float32)[:, None]
-        y = np.where(np.isnan(base), x, y).astype(np.float32, copy=False)  # all-flagged windows
+        y = np.where(np.isnan(base), x, y).astype(
+            np.float32, copy=False
+        )  # all-flagged windows
         return _finish(y, x, m, dtype, nthreads)
     if method == "zero_dm":
         z = _fill_nan(stats.moments(x, 0, mask=m, nthreads=nthreads).mean)
         s = stats.running_median(
-            z[None, :].astype(np.float32), w, 1, mode="constant", cval=np.nan, nthreads=nthreads
+            z[None, :].astype(np.float32),
+            w,
+            1,
+            mode="constant",
+            cval=np.nan,
+            nthreads=nthreads,
         )[0].astype(np.float64)
         sc = s - s.mean()
-        slope, _ = _core.regress_rows(x, m, np.ascontiguousarray(sc), norm_threads(nthreads))
+        slope, _ = _core.regress_rows(
+            x, m, np.ascontiguousarray(sc), norm_threads(nthreads)
+        )
         return _affine(x, m, None, -slope, None, sc, dtype, nthreads)
     raise ValueError(f"method must be 'median' or 'zero_dm'; got {method!r}")
 
 
 # --------------------------------------------------------------- normalize
-def normalize(data, *, robust: bool = False, mask=None, nthreads: int | None = None) -> np.ndarray:
+def normalize(
+    data, *, robust: bool = False, mask=None, nthreads: int | None = None
+) -> np.ndarray:
     """Scale every channel to zero centre and unit spread (float32).
 
     The centre and spread are the mean and standard deviation of the
@@ -191,7 +214,9 @@ def normalize(data, *, robust: bool = False, mask=None, nthreads: int | None = N
         centre, spread = mom.mean, np.sqrt(mom.var)
     spread = np.where(spread > 0, spread, 1.0)
     centre = np.nan_to_num(centre)
-    return _affine(x, None, 1.0 / spread, None, -centre / spread, None, np.float32, nthreads)
+    return _affine(
+        x, None, 1.0 / spread, None, -centre / spread, None, np.float32, nthreads
+    )
 
 
 def rescale(
@@ -220,7 +245,14 @@ def rescale(
     scl = std / gs if gs > 0 else 0.0
     nr = x.shape[0]
     return _affine(
-        x, None, np.full(nr, scl), None, np.full(nr, mean - scl * gm), None, dtype, nthreads
+        x,
+        None,
+        np.full(nr, scl),
+        None,
+        np.full(nr, mean - scl * gm),
+        None,
+        dtype,
+        nthreads,
     )
 
 
@@ -264,11 +296,15 @@ def fill(
         x = as_dynspec(data)
         x = x.copy() if np.shares_memory(x, np.asarray(data)) else x
     m = as_mask(mask, x.shape)
-    _core.fill_masked(x, m, method, float(value), norm_seed(seed), norm_threads(nthreads))
+    _core.fill_masked(
+        x, m, method, float(value), norm_seed(seed), norm_threads(nthreads)
+    )
     return x
 
 
-def to_dtype(data, dtype, *, nan_value: int = 0, nthreads: int | None = None) -> np.ndarray:
+def to_dtype(
+    data, dtype, *, nan_value: int = 0, nthreads: int | None = None
+) -> np.ndarray:
     """Round half-to-even and clip to ``uint8``/``uint16`` (NaN becomes
     ``nan_value``); ``float32`` returns float32 (no copy if already float32)."""
     dtype = np.dtype(dtype)
@@ -328,7 +364,9 @@ def periodic(
     bins = hits[hits >= max(int(min_bin), 1)]
     if width > 0 and bins.size:
         bins = np.unique(
-            np.clip((bins[:, None] + np.arange(-width, width + 1)).ravel(), 1, p.size - 1)
+            np.clip(
+                (bins[:, None] + np.arange(-width, width + 1)).ravel(), 1, p.size - 1
+            )
         )
     if bins.size == 0:
         out = to_dtype(x, out_dtype(x, dtype), nthreads=nthreads)
@@ -337,7 +375,9 @@ def periodic(
         spec = stats.rfft(x, 1, nthreads=nthreads)
         spec[:, bins] = 0
         out = to_dtype(
-            stats.irfft(spec, nc, 1, nthreads=nthreads), out_dtype(x, dtype), nthreads=nthreads
+            stats.irfft(spec, nc, 1, nthreads=nthreads),
+            out_dtype(x, dtype),
+            nthreads=nthreads,
         )
     return (out, bins) if return_bins else out
 
@@ -379,8 +419,12 @@ def fourier_mad(
     cut = float(sigma) * mads
     w = norm_window(window)
     if w > 1:
-        meds = stats.running_median(meds.astype(np.float32), w, 1, mode="mirror", nthreads=nthreads)
-        cut = stats.running_median(cut.astype(np.float32), w, 1, mode="mirror", nthreads=nthreads)
+        meds = stats.running_median(
+            meds.astype(np.float32), w, 1, mode="mirror", nthreads=nthreads
+        )
+        cut = stats.running_median(
+            cut.astype(np.float32), w, 1, mode="mirror", nthreads=nthreads
+        )
     bad, _ = _core.flag_subbands(
         diff,
         None,
@@ -393,6 +437,8 @@ def fourier_mad(
     bad[:, 0] = False
     spec[bad] = 0
     out = to_dtype(
-        stats.irfft(spec, nc, 1, nthreads=nthreads), out_dtype(x, dtype), nthreads=nthreads
+        stats.irfft(spec, nc, 1, nthreads=nthreads),
+        out_dtype(x, dtype),
+        nthreads=nthreads,
     )
     return (out, bad) if return_mask else out

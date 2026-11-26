@@ -28,7 +28,11 @@ def random_mask(shape, frac=0.1, seed=1):
 
 def assert_close(a, b, rtol=1e-9, atol=1e-9):
     np.testing.assert_allclose(
-        np.asarray(a, np.float64), np.asarray(b, np.float64), rtol=rtol, atol=atol, equal_nan=True
+        np.asarray(a, np.float64),
+        np.asarray(b, np.float64),
+        rtol=rtol,
+        atol=atol,
+        equal_nan=True,
     )
 
 
@@ -73,7 +77,11 @@ def test_moments_constant_and_empty_lanes():
     got = stats.moments(x, mask=mask)
     assert_close(got.mean, [7, 7, 7, np.nan])
     assert_close(got.var, [0, 0, 0, np.nan])
-    assert np.isnan(got.skew).all() and np.isnan(got.kurt).all() and np.isnan(got.lag1).all()
+    assert (
+        np.isnan(got.skew).all()
+        and np.isnan(got.kurt).all()
+        and np.isnan(got.lag1).all()
+    )
     assert_close(got.n, [100, 100, 100, 0])
 
 
@@ -106,7 +114,9 @@ def test_quantiles_vs_numpy(dtype, axis, use_mask):
     qs = [0.9, 0.0, 0.25, 0.5, 1.0, 0.75]
     got = stats.quantile(x, qs, axis, mask=mask)
     assert_close(got, ref.quantiles(x, mask, axis, qs), 1e-12, 1e-12)
-    assert_close(stats.median(x, axis, mask=mask), ref.quantiles(x, mask, axis, [0.5])[0])
+    assert_close(
+        stats.median(x, axis, mask=mask), ref.quantiles(x, mask, axis, [0.5])[0]
+    )
 
 
 @pytest.mark.parametrize("n", [1, 2, 3, 4, 10, 11])

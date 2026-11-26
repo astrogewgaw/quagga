@@ -13,7 +13,9 @@ from synth import DynSpec
 @pytest.fixture(scope="module")
 def data():
     s = DynSpec.noise(128, 6000, seed=1, mean=100, std=5)
-    s.narrowband([10, 11], amplitude=3).impulse([100, 3000], amplitude=6).dropout([4000])
+    s.narrowband([10, 11], amplitude=3).impulse([100, 3000], amplitude=6).dropout(
+        [4000]
+    )
     return s.to_dtype(np.uint8)
 
 

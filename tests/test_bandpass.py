@@ -49,7 +49,9 @@ def peaked(n, seed=0):
 @pytest.mark.parametrize("lam", [1.0, 1e3, 1e5])
 def test_arpls_matches_dense_oracle(n, lam):
     y, _ = peaked(n, seed=n)
-    np.testing.assert_allclose(bandpass.arpls(y, lam), arpls_oracle(y, lam), rtol=1e-8, atol=1e-8)
+    np.testing.assert_allclose(
+        bandpass.arpls(y, lam), arpls_oracle(y, lam), rtol=1e-8, atol=1e-8
+    )
 
 
 def test_arpls_mask_nan_batch_threads():
@@ -57,7 +59,10 @@ def test_arpls_mask_nan_batch_threads():
     mask = np.zeros(200, bool)
     mask[50:60] = True
     np.testing.assert_allclose(
-        bandpass.arpls(y, 1e3, mask=mask), arpls_oracle(y, 1e3, mask=mask), rtol=1e-8, atol=1e-8
+        bandpass.arpls(y, 1e3, mask=mask),
+        arpls_oracle(y, 1e3, mask=mask),
+        rtol=1e-8,
+        atol=1e-8,
     )
     yn = y.copy()
     yn[50:60] = np.nan
@@ -95,7 +100,9 @@ def test_fitters_follow_baseline_under_rfi(method):
     m[1000:1100] = True
     yy = y.copy()
     yy[1000:1100] = 1e6
-    assert np.abs(bandpass.fit(yy, method, mask=m, **kw) - base)[inner].max() < tol + 0.5
+    assert (
+        np.abs(bandpass.fit(yy, method, mask=m, **kw) - base)[inner].max() < tol + 0.5
+    )
 
 
 def test_polynomial_exact_and_clipping():
@@ -112,8 +119,12 @@ def test_polynomial_exact_and_clipping():
 
 def test_median_and_fit_dispatch():
     v = np.array([1.0, 9, 2, 3, 100, 4, 5])
-    np.testing.assert_allclose(bandpass.median(v, 3), [9, 2, 3, 3, 4, 5, 4])  # mirror edges
-    np.testing.assert_allclose(bandpass.fit(v, "median", width=3), bandpass.median(v, 3))
+    np.testing.assert_allclose(
+        bandpass.median(v, 3), [9, 2, 3, 3, 4, 5, 4]
+    )  # mirror edges
+    np.testing.assert_allclose(
+        bandpass.fit(v, "median", width=3), bandpass.median(v, 3)
+    )
     np.testing.assert_allclose(bandpass.fit(v, lambda a, mask=None: a * 0 + 1), 1.0)
     with pytest.raises(ValueError):
         bandpass.fit(v, "nope")
@@ -129,7 +140,11 @@ def bspline_scalar(xv, t, k, j):
     if t[j + k] > t[j]:
         out += (xv - t[j]) / (t[j + k] - t[j]) * bspline_scalar(xv, t, k - 1, j)
     if t[j + k + 1] > t[j + 1]:
-        out += (t[j + k + 1] - xv) / (t[j + k + 1] - t[j + 1]) * bspline_scalar(xv, t, k - 1, j + 1)
+        out += (
+            (t[j + k + 1] - xv)
+            / (t[j + k + 1] - t[j + 1])
+            * bspline_scalar(xv, t, k - 1, j + 1)
+        )
     return out
 
 

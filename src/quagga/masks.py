@@ -17,7 +17,9 @@ def _as_mask2d(mask) -> np.ndarray:
     return m
 
 
-def dilate(mask, size: int | tuple[int, int] = 3, *, nthreads: int | None = None) -> np.ndarray:
+def dilate(
+    mask, size: int | tuple[int, int] = 3, *, nthreads: int | None = None
+) -> np.ndarray:
     """Grow flagged regions with a ``(size_freq, size_time)`` box, as
     ``scipy.ndimage.binary_dilation(mask, np.ones(size))``. An int applies to
     both axes; 1 leaves an axis alone."""
@@ -27,7 +29,10 @@ def dilate(mask, size: int | tuple[int, int] = 3, *, nthreads: int | None = None
     else:
         sf, st = size
     return _core.dilate(
-        m, norm_window(sf, name="size"), norm_window(st, name="size"), norm_threads(nthreads)
+        m,
+        norm_window(sf, name="size"),
+        norm_window(st, name="size"),
+        norm_threads(nthreads),
     )
 
 

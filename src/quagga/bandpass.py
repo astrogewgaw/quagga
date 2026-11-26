@@ -26,7 +26,16 @@ import numpy as np
 from . import _core, stats
 from ._validate import as_mask, norm_threads, norm_window
 
-__all__ = ["fit", "median", "poly", "cheb", "bspline", "arpls", "bspline_basis", "METHODS"]
+__all__ = [
+    "fit",
+    "median",
+    "poly",
+    "cheb",
+    "bspline",
+    "arpls",
+    "bspline_basis",
+    "METHODS",
+]
 
 _MAD_TO_STD = 1.482602218505602
 
@@ -54,7 +63,9 @@ def _per_lane(values, mask, fn) -> np.ndarray:
     return out[0] if one else out
 
 
-def median(values, width: int = 31, *, mask=None, nthreads: int | None = None) -> np.ndarray:
+def median(
+    values, width: int = 31, *, mask=None, nthreads: int | None = None
+) -> np.ndarray:
     """Running median of ``width`` channels (mirror edges), ignoring
     flagged/NaN points. Gaps wider than the window are filled by linear
     interpolation."""
@@ -94,7 +105,9 @@ def _clipped(series_fit, chans_per_fit: int, clip: float):
     return run
 
 
-def poly(values, chans_per_fit: int = 200, *, clip: float | None = 6.0, mask=None) -> np.ndarray:
+def poly(
+    values, chans_per_fit: int = 200, *, clip: float | None = 6.0, mask=None
+) -> np.ndarray:
     """Least-squares polynomial of order ``nchans // chans_per_fit`` (fitted
     on a scaled channel axis for conditioning), refitted without points more
     than ``clip`` normal-scaled MADs from the median residual (``None``: no
@@ -102,17 +115,23 @@ def poly(values, chans_per_fit: int = 200, *, clip: float | None = 6.0, mask=Non
     return _per_lane(
         values,
         mask,
-        _clipped(lambda c, v, k: np.polynomial.Polynomial.fit(c, v, k), chans_per_fit, clip),
+        _clipped(
+            lambda c, v, k: np.polynomial.Polynomial.fit(c, v, k), chans_per_fit, clip
+        ),
     )
 
 
-def cheb(values, chans_per_fit: int = 100, *, clip: float | None = 6.0, mask=None) -> np.ndarray:
+def cheb(
+    values, chans_per_fit: int = 100, *, clip: float | None = 6.0, mask=None
+) -> np.ndarray:
     """Chebyshev series of order ``nchans // chans_per_fit`` with one round of
     outlier clipping, as :func:`poly`; better conditioned at high orders."""
     return _per_lane(
         values,
         mask,
-        _clipped(lambda c, v, k: np.polynomial.Chebyshev.fit(c, v, k), chans_per_fit, clip),
+        _clipped(
+            lambda c, v, k: np.polynomial.Chebyshev.fit(c, v, k), chans_per_fit, clip
+        ),
     )
 
 
@@ -147,7 +166,9 @@ def arpls(
     m = as_mask(mask, v.shape)
     if m is not None and one:
         m = m[None, :]
-    z, _ = _core.arpls(v2, m, float(lam), float(ratio), int(itermax), norm_threads(nthreads))
+    z, _ = _core.arpls(
+        v2, m, float(lam), float(ratio), int(itermax), norm_threads(nthreads)
+    )
     return z[0] if one else z
 
 
@@ -209,7 +230,10 @@ def bspline(
         n = y.size
         nk = max(n // norm_window(chans_per_fit, name="chans_per_fit"), 4)
         design = np.column_stack(
-            [np.ones(n), bspline_basis(np.arange(n, dtype=np.float64), _knot_vector(n, nk))]
+            [
+                np.ones(n),
+                bspline_basis(np.arange(n, dtype=np.float64), _knot_vector(n, nk)),
+            ]
         )
         X, yy = design[ok], y[ok]
         ridge = np.full(X.shape[1], float(alpha))
@@ -219,7 +243,9 @@ def bspline(
         for _ in range(int(max_iter)):
             sw = np.sqrt(w)
             A = X * sw[:, None]
-            new = np.linalg.lstsq(A.T @ A + np.diag(ridge), A.T @ (sw * yy), rcond=None)[0]
+            new = np.linalg.lstsq(
+                A.T @ A + np.diag(ridge), A.T @ (sw * yy), rcond=None
+            )[0]
             r = yy - X @ new
             scale = np.median(np.abs(r - np.median(r))) * _MAD_TO_STD
             if not scale > 0:
@@ -227,7 +253,9 @@ def bspline(
                 break
             ar = np.abs(r) / scale
             w = np.where(ar <= epsilon, 1.0, epsilon / np.maximum(ar, 1e-300))
-            done = np.allclose(new, coef, rtol=1e-8, atol=1e-10 * max(1.0, np.abs(yy).max()))
+            done = np.allclose(
+                new, coef, rtol=1e-8, atol=1e-10 * max(1.0, np.abs(yy).max())
+            )
             coef = new
             if done:
                 break
@@ -256,5 +284,7 @@ def fit(
     try:
         f = METHODS[method]
     except KeyError:
-        raise ValueError(f"unknown method {method!r}; available: {sorted(METHODS)}") from None
+        raise ValueError(
+            f"unknown method {method!r}; available: {sorted(METHODS)}"
+        ) from None
     return f(values, mask=mask, **kwargs)

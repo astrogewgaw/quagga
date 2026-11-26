@@ -97,7 +97,9 @@ def test_detrend_zero_dm():
     x = s.to_dtype(np.float32)
     y = clean.detrend(x, 201, method="zero_dm")
     resid = y - y.mean(axis=1, keepdims=True)
-    assert resid.std() < 5.5  # the noise (std 5); the gain-scaled sine (up to 40) is gone
+    assert (
+        resid.std() < 5.5
+    )  # the noise (std 5); the gain-scaled sine (up to 40) is gone
     np.testing.assert_allclose(y.mean(axis=1), x.mean(axis=1), atol=0.5)
     with pytest.raises(ValueError):
         clean.detrend(x, 11, method="nope")

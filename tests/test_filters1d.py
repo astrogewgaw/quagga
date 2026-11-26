@@ -22,7 +22,11 @@ def make(shape, dtype, seed=0, nan_frac=0.0):
 
 def assert_close(a, b, rtol=1e-6, atol=1e-5):
     np.testing.assert_allclose(
-        np.asarray(a, np.float64), np.asarray(b, np.float64), rtol=rtol, atol=atol, equal_nan=True
+        np.asarray(a, np.float64),
+        np.asarray(b, np.float64),
+        rtol=rtol,
+        atol=atol,
+        equal_nan=True,
     )
 
 
@@ -50,7 +54,10 @@ def test_running_median_masked_and_nan(dtype, axis):
 def test_running_median_window_larger_than_data():
     x = make((5, 4), np.float32)
     for mode in MODES:
-        assert_close(stats.running_median(x, 13, 0, mode=mode), ref.running_median(x, 13, 0, mode))
+        assert_close(
+            stats.running_median(x, 13, 0, mode=mode),
+            ref.running_median(x, 13, 0, mode),
+        )
 
 
 def test_running_median_uint8_constant_noninteger_cval_falls_back():
@@ -62,7 +69,8 @@ def test_running_median_uint8_constant_noninteger_cval_falls_back():
 def test_running_median_thread_invariant():
     x = make((3000, 300), np.uint8)
     np.testing.assert_array_equal(
-        stats.running_median(x, 31, 0, nthreads=1), stats.running_median(x, 31, 0, nthreads=5)
+        stats.running_median(x, 31, 0, nthreads=1),
+        stats.running_median(x, 31, 0, nthreads=5),
     )
 
 
@@ -103,13 +111,15 @@ def test_correlate1d_thread_invariant():
     w = np.ones(5) / 5
     for axis in (0, 1):
         np.testing.assert_array_equal(
-            stats.correlate1d(x, w, axis, nthreads=1), stats.correlate1d(x, w, axis, nthreads=6)
+            stats.correlate1d(x, w, axis, nthreads=1),
+            stats.correlate1d(x, w, axis, nthreads=6),
         )
 
 
 # ------------------------------------------------------------ Savitzky–Golay
 @pytest.mark.parametrize(
-    "window,polyorder,deriv", [(5, 2, 0), (11, 3, 0), (7, 4, 1), (9, 2, 2), (4, 2, 0), (3, 0, 0)]
+    "window,polyorder,deriv",
+    [(5, 2, 0), (11, 3, 0), (7, 4, 1), (9, 2, 2), (4, 2, 0), (3, 0, 0)],
 )
 def test_savgol_coeffs(window, polyorder, deriv):
     assert_close(
@@ -152,7 +162,9 @@ def test_running_median_uint16_histogram(axis, window, spread):
     mask = rng.random(x.shape) < 0.1
     for mode, cval in [("reflect", 0.0), ("constant", 65535.0), ("constant", 0.5)]:
         got = stats.running_median(x, window, axis, mode=mode, cval=cval, mask=mask)
-        assert_close(got, ref.running_median(x, window, axis, mode, cval, mask=mask), 0, 0)
+        assert_close(
+            got, ref.running_median(x, window, axis, mode, cval, mask=mask), 0, 0
+        )
 
 
 @pytest.mark.parametrize("dtype", DTYPES)
@@ -207,14 +219,17 @@ def test_masked_correlate1d_thread_invariant():
 
 
 @pytest.mark.parametrize(
-    "sizes,sigmas", [((20, 40), (0.5, 0.5)), ((10, 6), (3.0, 1.5)), ((4, 2), (1.0, 1.0))]
+    "sizes,sigmas",
+    [((20, 40), (0.5, 0.5)), ((10, 6), (3.0, 1.5)), ((4, 2), (1.0, 1.0))],
 )
 def test_gaussian_filter_matches_seek(sizes, sigmas):
     x = make((60, 45), np.float32)
     mask = np.random.default_rng(0).random(x.shape) < 0.1
     # The SEEK oracle is time-major (time first); quagga takes (nchans, nsamples).
     got = stats.gaussian_filter(x.T, sigmas[::-1], size=sizes[::-1], mask=mask.T).T
-    expected = ref.seek_gaussian_filter(x, mask, sizes[0], sizes[1], sigmas[0], sigmas[1])
+    expected = ref.seek_gaussian_filter(
+        x, mask, sizes[0], sizes[1], sigmas[0], sigmas[1]
+    )
     assert_close(got, expected, 1e-5, 1e-5)
 
 
@@ -222,10 +237,17 @@ def test_gaussian_filter_options():
     x = make((40, 30), np.float32)
     mask = np.zeros(x.shape, bool)
     mask[5, 5] = True
-    assert np.isnan(stats.gaussian_filter(x, 1.0, mask=mask, restore_masked=False)[5, 5])
+    assert np.isnan(
+        stats.gaussian_filter(x, 1.0, mask=mask, restore_masked=False)[5, 5]
+    )
     # sigma 0 on an axis leaves that axis untouched
     only_freq = stats.gaussian_filter(x, (2.0, 0.0))
-    assert_close(only_freq, stats.masked_correlate1d(x, stats.gaussian_kernel(2.0), 0), 1e-6, 1e-6)
+    assert_close(
+        only_freq,
+        stats.masked_correlate1d(x, stats.gaussian_kernel(2.0), 0),
+        1e-6,
+        1e-6,
+    )
     # smoothing a constant gives the constant (normalised convolution)
     c = np.full((30, 20), 7.0, np.float32)
     assert_close(stats.gaussian_filter(c, (3.0, 2.0)), c, 1e-6, 1e-6)

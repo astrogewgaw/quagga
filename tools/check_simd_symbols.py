@@ -29,7 +29,9 @@ OBJ_RE = re.compile(r"_(" + "|".join(ARCH_TOKENS) + r")\.cpp\.o(bj)?$")
 
 
 def weak_symbols(obj: pathlib.Path) -> list[str]:
-    out = subprocess.run(["nm", "-C", str(obj)], check=True, capture_output=True, text=True).stdout
+    out = subprocess.run(
+        ["nm", "-C", str(obj)], check=True, capture_output=True, text=True
+    ).stdout
     syms = []
     for line in out.splitlines():
         parts = line.split(maxsplit=2)

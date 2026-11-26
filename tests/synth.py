@@ -68,7 +68,9 @@ class DynSpec:
         """Persistent (or, with ``samples``, bursty) narrowband RFI."""
         cols = samples if samples is not None else slice(None)
         chans = list(chans)
-        noise = self.rng.normal(0.0, 0.5 * self.std, size=self.data[chans][:, cols].shape)
+        noise = self.rng.normal(
+            0.0, 0.5 * self.std, size=self.data[chans][:, cols].shape
+        )
         self.data[chans, cols] += amplitude * self.std + noise
         self.mask[chans, cols] = True
         return self
@@ -138,7 +140,11 @@ class DynSpec:
 
     # ---------------------------------------------------------------- output
     def to_dtype(
-        self, dtype: np.dtype | type, *, flatten_to: float | None = None, scale: float | None = None
+        self,
+        dtype: np.dtype | type,
+        *,
+        flatten_to: float | None = None,
+        scale: float | None = None,
     ) -> np.ndarray:
         """C-contiguous copy in ``dtype``. Integer output is shifted/scaled to
         sit around ``flatten_to`` (default: 1/4 of full range, as jess does)
@@ -150,7 +156,9 @@ class DynSpec:
         center = flatten_to if flatten_to is not None else (info.max + 1) / 4
         scale = scale if scale is not None else center / 8 / self.std
         out = center + (np.nan_to_num(self.data, nan=self.mean) - self.mean) * scale
-        return np.ascontiguousarray(np.clip(np.rint(out), info.min, info.max), dtype=dtype)
+        return np.ascontiguousarray(
+            np.clip(np.rint(out), info.min, info.max), dtype=dtype
+        )
 
 
 def recall_precision(found: np.ndarray, truth: np.ndarray) -> tuple[float, float]:

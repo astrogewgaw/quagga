@@ -23,14 +23,20 @@ def robust_z_flags(v, sigma, side="both"):
     s = np.median(np.abs(v[ok] - med)) * MAD
     d = v - med
     with np.errstate(invalid="ignore"):
-        hit = {"both": np.abs(d) > sigma * s, "high": d > sigma * s, "low": d < -sigma * s}[side]
+        hit = {
+            "both": np.abs(d) > sigma * s,
+            "high": d > sigma * s,
+            "low": d < -sigma * s,
+        }[side]
     return hit | ~ok
 
 
 # ------------------------------------------------------------------ contract
 DETECTORS = {
     "channels": lambda x, **k: flag.channels(x, "std", **k),
-    "channels_frame": lambda x, **k: flag.channels(x, ("skew", "kurtosis"), frame=300, **k),
+    "channels_frame": lambda x, **k: flag.channels(
+        x, ("skew", "kurtosis"), frame=300, **k
+    ),
     "samples": lambda x, **k: flag.samples(x, **k),
     "samples_window": lambda x, **k: flag.samples(x, window=31, frame=500, **k),
     "spectra": lambda x, **k: flag.spectra(x, chans_per_subband=64, window=5, **k),
@@ -48,7 +54,9 @@ DETECTORS = {
 @pytest.fixture(scope="module")
 def rfi():
     s = spec(200, 1500, seed=1)
-    s.narrowband([20, 21], amplitude=3).narrowband([90], samples=slice(400, 700), amplitude=4)
+    s.narrowband([20, 21], amplitude=3).narrowband(
+        [90], samples=slice(400, 700), amplitude=4
+    )
     s.impulse([100, 800], amplitude=4)
     s.dropout([1200])
     return s
@@ -75,7 +83,18 @@ def test_detector_contract(rfi, name, dtype):
 # ------------------------------------------------------------------ channels
 @pytest.mark.parametrize(
     "stat",
-    ["mean", "median", "std", "mad", "iqr", "skew", "kurtosis", "lag1", "dagostino", "jarque_bera"],
+    [
+        "mean",
+        "median",
+        "std",
+        "mad",
+        "iqr",
+        "skew",
+        "kurtosis",
+        "lag1",
+        "dagostino",
+        "jarque_bera",
+    ],
 )
 def test_channels_matches_oracle(stat):
     s = spec(300, 1000, seed=2).narrowband([10, 11, 200], amplitude=2)
@@ -94,7 +113,9 @@ def test_channels_matches_oracle(stat):
         "skew": skew,
         "kurtosis": kurt,
         "lag1": lag1,
-        "dagostino": np.sqrt(flag._skew_z(skew, n) ** 2 + flag._kurtosis_z(kurt, n) ** 2),
+        "dagostino": np.sqrt(
+            flag._skew_z(skew, n) ** 2 + flag._kurtosis_z(kurt, n) ** 2
+        ),
         "jarque_bera": np.sqrt(n / 6 * (skew**2 + kurt**2 / 4)),
     }[stat]
     expected = robust_z_flags(values, 3.0)
@@ -113,7 +134,9 @@ def test_channels_finds_bad_channels():
     # IQRM: one-sided, robust to a run of bad neighbours.
     s2 = spec(512, 2048, seed=4)
     s2.data[100:130] = 100 + 1.5 * (s2.data[100:130] - 100)  # 30 noisy neighbours
-    got = flag.channels(s2.to_dtype(np.float32), "std", method="iqrm", detrend=None)[:, 0]
+    got = flag.channels(s2.to_dtype(np.float32), "std", method="iqrm", detrend=None)[
+        :, 0
+    ]
     assert got[100:130].all() and got.sum() < 40
 
 
@@ -209,7 +232,9 @@ def test_spectra_matches_oracle():
 
 def test_spectra_iterations_and_window():
     s = spec(256, 2000, seed=10)
-    s.narrowband([30, 31], amplitude=4, samples=slice(0, 800))  # biases the channel median
+    s.narrowband(
+        [30, 31], amplitude=4, samples=slice(0, 800)
+    )  # biases the channel median
     x = s.to_dtype(np.float32)
     one = flag.spectra(x, iterations=1)
     three = flag.spectra(x, iterations=3)
@@ -252,7 +277,9 @@ def test_patches():
 # ---------------------------------------------------------- spectral kurtosis
 def power(shape, seed=0):
     rng = np.random.default_rng(seed)
-    return (rng.normal(size=shape) ** 2 + rng.normal(size=shape) ** 2).astype(np.float32)
+    return (rng.normal(size=shape) ** 2 + rng.normal(size=shape) ** 2).astype(
+        np.float32
+    )
 
 
 def test_spectral_kurtosis_values_and_rates():
@@ -261,7 +288,9 @@ def test_spectral_kurtosis_values_and_rates():
     assert sk.shape == (32, 64) and (cnt == 256).all()
     b = x[:, :256].astype(np.float64)
     s1, s2 = b.sum(axis=1), (b**2).sum(axis=1)
-    np.testing.assert_allclose(sk[0], (256 + 1) / 255 * (256 * s2 / s1**2 - 1), rtol=1e-6)
+    np.testing.assert_allclose(
+        sk[0], (256 + 1) / 255 * (256 * s2 / s1**2 - 1), rtol=1e-6
+    )
     assert abs(np.mean(sk) - 1) < 0.01
     assert got.mean() < 0.02  # 3-sigma Gaussian approximation of a skewed distribution
     # A continuous-wave tone (constant power) has SK < 1.
@@ -288,7 +317,9 @@ def test_sumthreshold_core_matches_oracle():
     rng = np.random.default_rng(13)
     x = rng.normal(size=(90, 120)).astype(np.float32)
     x[rng.random(x.shape) < 0.03] += 3
-    got = flag._sumthreshold(x, np.zeros(x.shape, bool), 3.0, (1, 2, 4, 8), 1.5, [1, 0], True, 0)
+    got = flag._sumthreshold(
+        x, np.zeros(x.shape, bool), 3.0, (1, 2, 4, 8), 1.5, [1, 0], True, 0
+    )
     m = np.zeros(x.shape, bool)
     for w, chi in zip((1, 2, 4, 8), 3.0 / 1.5 ** np.log2([1, 2, 4, 8])):
         for ax in [1] if w == 1 else [1, 0]:

@@ -23,7 +23,11 @@ def data(dtype=np.float32, shape=(400, 96), seed=0):
 
 def close(a, b, rtol=1e-6, atol=1e-5):
     np.testing.assert_allclose(
-        np.asarray(a, np.float64), np.asarray(b, np.float64), rtol=rtol, atol=atol, equal_nan=True
+        np.asarray(a, np.float64),
+        np.asarray(b, np.float64),
+        rtol=rtol,
+        atol=atol,
+        equal_nan=True,
     )
 
 
@@ -33,7 +37,9 @@ def test_skew_kurtosis_vs_scipy(axis):
     m = stats.moments(x, axis)
     xf = x.astype(np.float64)
     close(m.skew, scipy_stats.skew(xf, axis=axis, bias=True), 1e-7, 1e-9)
-    close(m.kurt, scipy_stats.kurtosis(xf, axis=axis, bias=True, fisher=True), 1e-7, 1e-9)
+    close(
+        m.kurt, scipy_stats.kurtosis(xf, axis=axis, bias=True, fisher=True), 1e-7, 1e-9
+    )
 
 
 @pytest.mark.parametrize("axis", [0, 1])
@@ -55,7 +61,9 @@ def test_mad_iqr_vs_scipy(axis):
 def test_running_median_vs_ndimage(dtype, axis, mode, window):
     x = data(dtype)
     size = (window, 1) if axis == 0 else (1, window)
-    expected = ndimage.median_filter(x.astype(np.float32), size=size, mode=mode, cval=4.0)
+    expected = ndimage.median_filter(
+        x.astype(np.float32), size=size, mode=mode, cval=4.0
+    )
     close(stats.running_median(x, window, axis, mode=mode, cval=4.0), expected)
 
 
@@ -75,7 +83,9 @@ def test_running_mean_vs_uniform_filter1d(axis, mode, window):
     expected = ndimage.uniform_filter1d(
         x.astype(np.float64), window, axis=axis, mode=mode, cval=1.5
     )
-    close(stats.running_mean(x, window, axis, mode=mode, cval=1.5), expected, 1e-5, 1e-5)
+    close(
+        stats.running_mean(x, window, axis, mode=mode, cval=1.5), expected, 1e-5, 1e-5
+    )
 
 
 @pytest.mark.parametrize("axis", [0, 1])
@@ -83,7 +93,9 @@ def test_running_mean_vs_uniform_filter1d(axis, mode, window):
 def test_correlate1d_vs_ndimage(axis, mode):
     x = data(np.float32)
     w = np.array([0.1, -0.4, 1.0, 0.3, 0.2, -0.05])
-    expected = ndimage.correlate1d(x.astype(np.float64), w, axis=axis, mode=mode, cval=0.7)
+    expected = ndimage.correlate1d(
+        x.astype(np.float64), w, axis=axis, mode=mode, cval=0.7
+    )
     close(stats.correlate1d(x, w, axis, mode=mode, cval=0.7), expected, 1e-5, 1e-5)
 
 
@@ -95,7 +107,9 @@ def test_savgol_coeffs_vs_scipy(window, polyorder, deriv):
     # for even windows differs from scipy's default half-sample centre.
     close(
         stats.savgol_coeffs(window, polyorder, deriv, 0.25),
-        signal.savgol_coeffs(window, polyorder, deriv, 0.25, pos=window // 2, use="dot"),
+        signal.savgol_coeffs(
+            window, polyorder, deriv, 0.25, pos=window // 2, use="dot"
+        ),
         1e-9,
         1e-11,
     )
@@ -123,12 +137,24 @@ jess_calc = pytest.importorskip("jess.calculators")
 @pytest.mark.parametrize("axis", [0, 1])
 def test_decimate_vs_jess(axis):
     x = data(np.float32, shape=(256, 64))
-    close(stats.decimate(x, 4, axis, op="mean"), jess_calc.mean(x, 4, axis=axis), 1e-6, 1e-6)
-    close(stats.decimate(x, 4, axis, op="sum"), jess_calc.accumulate(x, 4, axis=axis), 1e-6, 1e-4)
+    close(
+        stats.decimate(x, 4, axis, op="mean"),
+        jess_calc.mean(x, 4, axis=axis),
+        1e-6,
+        1e-6,
+    )
+    close(
+        stats.decimate(x, 4, axis, op="sum"),
+        jess_calc.accumulate(x, 4, axis=axis),
+        1e-6,
+        1e-4,
+    )
 
 
 def test_to_dtype_vs_jess():
-    x = (np.random.default_rng(2).standard_normal((50, 40)) * 100 + 128).astype(np.float32)
+    x = (np.random.default_rng(2).standard_normal((50, 40)) * 100 + 128).astype(
+        np.float32
+    )
     x[0, :4] = [0.5, 1.5, 2.5, 255.5]
     np.testing.assert_array_equal(
         clean.to_dtype(x, np.uint8), jess_calc.to_dtype(x.copy(), np.uint8)
@@ -139,7 +165,11 @@ def test_gaussian_filter_vs_jess():
     st = pytest.importorskip("jess._sumthreshold_utils")
     x = data(np.float32, shape=(200, 128)).astype(np.float64)
     mask = np.random.default_rng(4).random(x.shape) < 0.05
-    expected = st.gaussian_filter(x, mask, kernel_m=40, kernel_n=20, sigma_m=0.5, sigma_n=0.5)
+    expected = st.gaussian_filter(
+        x, mask, kernel_m=40, kernel_n=20, sigma_m=0.5, sigma_n=0.5
+    )
     # jess is time-major; quagga takes (nchans, nsamples) and (freq, time) sizes.
-    got = stats.gaussian_filter(x.T.astype(np.float32), (0.5, 0.5), size=(40, 20), mask=mask.T).T
+    got = stats.gaussian_filter(
+        x.T.astype(np.float32), (0.5, 0.5), size=(40, 20), mask=mask.T
+    ).T
     close(got, expected, 1e-5, 1e-5)

@@ -47,7 +47,9 @@ class Step:
         except (TypeError, ValueError):
             params = {}
         var_kw = any(p.kind is p.VAR_KEYWORD for p in params.values())
-        self._takes = {name: var_kw or name in params for name in ("mask", "nthreads", "seed")}
+        self._takes = {
+            name: var_kw or name in params for name in ("mask", "nthreads", "seed")
+        }
 
     @property
     def name(self) -> str:
@@ -58,7 +60,9 @@ class Step:
         if self._takes["nthreads"] and nthreads is not None:
             kw.setdefault("nthreads", nthreads)
         if self._takes["seed"] and seed_offset and kw.get("method", "noise") == "noise":
-            kw["seed"] = (int(kw.get("seed", 0)) * 0x9E3779B97F4A7C15 + seed_offset) % 2**63
+            kw["seed"] = (
+                int(kw.get("seed", 0)) * 0x9E3779B97F4A7C15 + seed_offset
+            ) % 2**63
         if self.kind == "mask":
             return data, np.asarray(self.fn(mask, **kw), dtype=bool)
         if self._takes["mask"]:
@@ -88,9 +92,16 @@ def _as_step(s) -> Step:
         return s
     if callable(s):
         return step(s)
-    if isinstance(s, tuple) and len(s) == 2 and callable(s[0]) and isinstance(s[1], dict):
+    if (
+        isinstance(s, tuple)
+        and len(s) == 2
+        and callable(s[0])
+        and isinstance(s[1], dict)
+    ):
         return step(s[0], **s[1])
-    raise TypeError(f"a step must be a Step, a callable or (callable, kwargs); got {s!r}")
+    raise TypeError(
+        f"a step must be a Step, a callable or (callable, kwargs); got {s!r}"
+    )
 
 
 class Pipeline:
@@ -147,7 +158,9 @@ class Pipeline:
         only) receives the cleaned data, otherwise a new array is made."""
         arr = data if isinstance(data, np.ndarray) else np.asarray(data)
         if arr.ndim != 2:
-            raise ValueError(f"data must be 2-D (nchans, nsamples); got shape {arr.shape}")
+            raise ValueError(
+                f"data must be 2-D (nchans, nsamples); got shape {arr.shape}"
+            )
         nf, nt = arr.shape
         m = as_mask(mask, arr.shape)
         if block is None:

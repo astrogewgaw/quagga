@@ -41,14 +41,18 @@ def test_affine(dtype, out, keep):
     )
     mask = rng.random(x.shape) < 0.1
     got = _core.affine(x, mask, f32(a), f32(b), f32(c), f32(r), keep, 7.0, out, 0)
-    y = f32(a)[:, None] * x.astype(np.float32) + (f32(b)[:, None] * f32(r)[None] + f32(c)[:, None])
+    y = f32(a)[:, None] * x.astype(np.float32) + (
+        f32(b)[:, None] * f32(r)[None] + f32(c)[:, None]
+    )
     y = y.astype(np.float64)
     y = np.where(mask, x.astype(np.float64) if keep else 7.0, y)
     assert got.dtype == np.dtype(out)
     if out != "float32":
         # float32 arithmetic: at ~16000 an ulp is ~1e-3, so compilers that
         # contract a*x + (b*r + c) differently can flip a few .5 roundings.
-        diff = np.abs(got.astype(np.int64) - ref.to_int(y, np.dtype(out)).astype(np.int64))
+        diff = np.abs(
+            got.astype(np.int64) - ref.to_int(y, np.dtype(out)).astype(np.int64)
+        )
         assert diff.max() <= 1 and (diff != 0).mean() < 0.01
     else:
         np.testing.assert_allclose(got, y, rtol=1e-6, atol=1e-4, equal_nan=True)
@@ -64,7 +68,9 @@ def test_affine_defaults_and_inplace():
     _core.affine_inplace(y, None, None, None, c, None, False, 0.0, 3)
     np.testing.assert_allclose(y, x + c[:, None], rtol=1e-6)
     with pytest.raises(ValueError):
-        _core.affine(x, None, f32(np.ones(5)), None, None, None, False, 0.0, "float32", 0)
+        _core.affine(
+            x, None, f32(np.ones(5)), None, None, None, False, 0.0, "float32", 0
+        )
     with pytest.raises(ValueError):
         _core.affine(x, None, None, None, None, None, False, 0.0, "int8", 0)
 
@@ -108,14 +114,21 @@ def test_fill_masked_per_channel_stats(dtype, method):
     np.testing.assert_array_equal(y[~mask], x[~mask])
     xf = np.where(mask, np.nan, x.astype(np.float64))
     if method in ("mean", "median"):
-        with np.errstate(all="ignore"), pytest.warns(RuntimeWarning):  # channel 7: all NaN
-            stat = np.nanmean(xf, axis=1) if method == "mean" else np.nanmedian(xf, axis=1)
+        with (
+            np.errstate(all="ignore"),
+            pytest.warns(RuntimeWarning),
+        ):  # channel 7: all NaN
+            stat = (
+                np.nanmean(xf, axis=1) if method == "mean" else np.nanmedian(xf, axis=1)
+            )
         stat[7] = np.median(np.delete(stat, 7))
         full = np.broadcast_to(stat[:, None], x.shape)
         if dtype == np.float32:
             np.testing.assert_allclose(y[mask], full[mask], rtol=1e-6)
         else:
-            np.testing.assert_array_equal(y[mask], ref.to_int(full, np.dtype(dtype))[mask])
+            np.testing.assert_array_equal(
+                y[mask], ref.to_int(full, np.dtype(dtype))[mask]
+            )
     z = x.copy()
     _core.fill_masked(z, mask, method, 3.0, 9, 4)
     np.testing.assert_array_equal(y, z)

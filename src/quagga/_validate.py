@@ -35,7 +35,9 @@ def as_dynspec(data, *, name: str = "data") -> np.ndarray:
     """
     arr = np.asarray(data)
     if arr.ndim != 2:
-        raise ValueError(f"{name} must be 2-D (nchans, nsamples); got shape {arr.shape}")
+        raise ValueError(
+            f"{name} must be 2-D (nchans, nsamples); got shape {arr.shape}"
+        )
     if arr.dtype not in KERNEL_DTYPES:
         if not (np.issubdtype(arr.dtype, np.number) or arr.dtype == np.bool_):
             raise TypeError(f"{name} must be numeric; got dtype {arr.dtype}")
@@ -48,7 +50,9 @@ def as_float(data, *, name: str = "data", allow_double: bool = False) -> np.ndar
     is float64)."""
     arr = np.asarray(data)
     if arr.ndim != 2:
-        raise ValueError(f"{name} must be 2-D (nchans, nsamples); got shape {arr.shape}")
+        raise ValueError(
+            f"{name} must be 2-D (nchans, nsamples); got shape {arr.shape}"
+        )
     dt = np.float64 if allow_double and arr.dtype == np.float64 else np.float32
     return np.ascontiguousarray(arr, dtype=dt)
 
@@ -59,7 +63,9 @@ def as_writable_dynspec(data, *, name: str = "data") -> np.ndarray:
     if not isinstance(data, np.ndarray):
         raise TypeError(f"{name} must be a numpy array for in-place operation")
     if data.ndim != 2:
-        raise ValueError(f"{name} must be 2-D (nchans, nsamples); got shape {data.shape}")
+        raise ValueError(
+            f"{name} must be 2-D (nchans, nsamples); got shape {data.shape}"
+        )
     if data.dtype not in KERNEL_DTYPES:
         raise TypeError(
             f"in-place operation needs dtype uint8, uint16 or float32; got {data.dtype}"
@@ -100,7 +106,9 @@ def norm_axis(axis) -> int:
         try:
             return _AXIS_NAMES[axis.lower()]
         except KeyError:
-            raise ValueError(f"axis must be 'freq', 'time', 0 or 1; got {axis!r}") from None
+            raise ValueError(
+                f"axis must be 'freq', 'time', 0 or 1; got {axis!r}"
+            ) from None
     if axis in (0, -2):
         return 0
     if axis in (1, -1):
