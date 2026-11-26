@@ -35,6 +35,7 @@ test = ["pytest"]
 # tests using them are marked `reference`.
 reference = ["scipy", "jess", "iqrm"]
 bench = ["pytest", "pytest-benchmark"]
+docs = ["sphinx >=7", "furo"]
 dev = ["quagga[test,reference,bench]", "nanobind >=2.4", "scikit-build-core >=0.10"]
 
 [tool.scikit-build]

@@ -20,7 +20,7 @@ default:
     rm -rf .eggs
     rm -rf .coverage
     rm -rf .mypy_cache
-    rm -rf docs/build/*
+    rm -rf docs/_build
     rm -rf .pytest_cache
     fd -I -e pyc -x rm -rf
     fd -I __pycache__ -x rm -rf
@@ -45,7 +45,7 @@ default:
 # Build docs.
 @docs:
     echo "Building docs for {{pkg}}..."
-    sphinx-reload docs
+    python -m sphinx -b html docs docs/_build/html
 
 # Run benchmarks.
 @bench:
