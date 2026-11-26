@@ -19,8 +19,8 @@
 namespace quagga {
   namespace kernels {
 
-    // out[i, j] = sum_k w[k] * x[i - h + k, j] for rows [r0, r1), channels [c0, c1).
-    template <class T> struct correlate_time {
+    // out[i, j] = sum_k w[k] * x[i - h + k, j] for rows [r0, r1), columns [c0, c1).
+    template <class T> struct correlate_cols {
       template <class Arch> void operator()(Arch, const T* x, index_t stride, index_t nrows,
                                             index_t r0, index_t r1, index_t c0, index_t c1,
                                             const float* w, index_t nw, Edge edge, float cval,
@@ -29,46 +29,46 @@ namespace quagga {
 
     // out[i, j] = sum_k w[k] * x[i, j - h + k] for rows [r0, r1). `pad` is scratch
     // of length ncols + nw - 1.
-    template <class T> struct correlate_freq {
+    template <class T> struct correlate_rows {
       template <class Arch> void operator()(Arch, const T* x, index_t stride, index_t ncols,
                                             index_t r0, index_t r1, const float* w, index_t nw,
                                             Edge edge, float cval, float* out, index_t out_stride,
                                             float* pad) const;
     };
 
-    // Running mean over valid samples (not NaN, not masked) along time, rows
-    // [r0, r1) are outputs, channels [c0, c1). `sum`/`cnt` scratch of length c1-c0.
+    // Running mean over valid samples (not NaN, not masked) down columns, rows
+    // [r0, r1) are outputs, columns [c0, c1). `sum`/`cnt` scratch of length c1-c0.
     // Empty windows give NaN.
-    template <class T> struct running_mean_time {
+    template <class T> struct running_mean_cols {
       template <class Arch>
       void operator()(Arch, const T* x, const std::uint8_t* mask, index_t stride, index_t nrows,
                       index_t r0, index_t r1, index_t c0, index_t c1, index_t nw, Edge edge,
                       float cval, float* out, index_t out_stride, double* sum, double* cnt) const;
     };
 
-    // Running mean along channels for rows [r0, r1).
-    template <class T> struct running_mean_freq {
+    // Running mean along each row for rows [r0, r1).
+    template <class T> struct running_mean_rows {
       template <class Arch> void operator()(Arch, const T* x, const std::uint8_t* mask,
                                             index_t stride, index_t ncols, index_t r0, index_t r1,
                                             index_t nw, Edge edge, float cval, float* out,
                                             index_t out_stride) const;
     };
 
-    // Normalised (masked) correlation along time, as in SEEK / jess
+    // Normalised (masked) correlation down columns, as in SEEK / jess
     // gaussian_filter: out = sum_k w[k] v x / sum_k w[k] v over valid inputs v
     // (not NaN, not masked, inside the array). Outputs whose own input is
     // invalid, or whose weight sum is 0, are NaN. Rows [r0, r1), channels
     // [c0, c1); `den` is scratch of length c1 - c0.
-    template <class T> struct masked_correlate_time {
+    template <class T> struct masked_correlate_cols {
       template <class Arch> void operator()(Arch, const T* x, const std::uint8_t* mask,
                                             index_t stride, index_t nrows, index_t r0, index_t r1,
                                             index_t c0, index_t c1, const float* w, index_t nw,
                                             float* out, index_t out_stride, float* den) const;
     };
 
-    // Normalised (masked) correlation along channels for rows [r0, r1).
+    // Normalised (masked) correlation along each row for rows [r0, r1).
     // `pv`, `pw` are scratch of length ncols + nw - 1, `den` of length ncols.
-    template <class T> struct masked_correlate_freq {
+    template <class T> struct masked_correlate_rows {
       template <class Arch>
       void operator()(Arch, const T* x, const std::uint8_t* mask, index_t stride, index_t ncols,
                       index_t r0, index_t r1, const float* w, index_t nw, float* out,
@@ -85,7 +85,7 @@ namespace quagga {
     }
 
     template <class T> template <class Arch>
-    void correlate_time<T>::operator()(Arch, const T* x, index_t stride, index_t nrows, index_t r0,
+    void correlate_cols<T>::operator()(Arch, const T* x, index_t stride, index_t nrows, index_t r0,
                                        index_t r1, index_t c0, index_t c1, const float* w,
                                        index_t nw, Edge edge, float cval, float* out,
                                        index_t out_stride) const {
@@ -109,7 +109,7 @@ namespace quagga {
     }
 
     template <class T> template <class Arch>
-    void correlate_freq<T>::operator()(Arch, const T* x, index_t stride, index_t ncols, index_t r0,
+    void correlate_rows<T>::operator()(Arch, const T* x, index_t stride, index_t ncols, index_t r0,
                                        index_t r1, const float* w, index_t nw, Edge edge,
                                        float cval, float* out, index_t out_stride,
                                        float* pad) const {
@@ -132,7 +132,7 @@ namespace quagga {
     }
 
     template <class T> template <class Arch>
-    void running_mean_time<T>::operator()(Arch, const T* x, const std::uint8_t* mask,
+    void running_mean_cols<T>::operator()(Arch, const T* x, const std::uint8_t* mask,
                                           index_t stride, index_t nrows, index_t r0, index_t r1,
                                           index_t c0, index_t c1, index_t nw, Edge edge, float cval,
                                           float* out, index_t out_stride, double* sum,
@@ -185,7 +185,7 @@ namespace quagga {
     }
 
     template <class T> template <class Arch>
-    void running_mean_freq<T>::operator()(Arch, const T* x, const std::uint8_t* mask,
+    void running_mean_rows<T>::operator()(Arch, const T* x, const std::uint8_t* mask,
                                           index_t stride, index_t ncols, index_t r0, index_t r1,
                                           index_t nw, Edge edge, float cval, float* out,
                                           index_t out_stride) const {
@@ -216,7 +216,7 @@ namespace quagga {
     }
 
     template <class T> template <class Arch>
-    void masked_correlate_time<T>::operator()(Arch, const T* x, const std::uint8_t* mask,
+    void masked_correlate_cols<T>::operator()(Arch, const T* x, const std::uint8_t* mask,
                                               index_t stride, index_t nrows, index_t r0, index_t r1,
                                               index_t c0, index_t c1, const float* w, index_t nw,
                                               float* out, index_t out_stride, float* den) const {
@@ -258,7 +258,7 @@ namespace quagga {
     }
 
     template <class T> template <class Arch>
-    void masked_correlate_freq<T>::operator()(Arch, const T* x, const std::uint8_t* mask,
+    void masked_correlate_rows<T>::operator()(Arch, const T* x, const std::uint8_t* mask,
                                               index_t stride, index_t ncols, index_t r0, index_t r1,
                                               const float* w, index_t nw, float* out,
                                               index_t out_stride, float* pv, float* pw,
@@ -294,22 +294,22 @@ namespace quagga {
     }
 
 #define QUAGGA_FILTER1D_KERNELS_T(EXTERN, A, T)                                                    \
-  EXTERN template void correlate_time<T>::operator()<A>(                                           \
+  EXTERN template void correlate_cols<T>::operator()<A>(                                           \
       A, const T*, index_t, index_t, index_t, index_t, index_t, index_t, const float*, index_t,    \
       Edge, float, float*, index_t) const;                                                         \
-  EXTERN template void correlate_freq<T>::operator()<A>(A, const T*, index_t, index_t, index_t,    \
+  EXTERN template void correlate_rows<T>::operator()<A>(A, const T*, index_t, index_t, index_t,    \
                                                         index_t, const float*, index_t, Edge,      \
                                                         float, float*, index_t, float*) const;     \
-  EXTERN template void running_mean_time<T>::operator()<A>(                                        \
+  EXTERN template void running_mean_cols<T>::operator()<A>(                                        \
       A, const T*, const std::uint8_t*, index_t, index_t, index_t, index_t, index_t, index_t,      \
       index_t, Edge, float, float*, index_t, double*, double*) const;                              \
-  EXTERN template void running_mean_freq<T>::operator()<A>(                                        \
+  EXTERN template void running_mean_rows<T>::operator()<A>(                                        \
       A, const T*, const std::uint8_t*, index_t, index_t, index_t, index_t, index_t, Edge, float,  \
       float*, index_t) const;                                                                      \
-  EXTERN template void masked_correlate_time<T>::operator()<A>(                                    \
+  EXTERN template void masked_correlate_cols<T>::operator()<A>(                                    \
       A, const T*, const std::uint8_t*, index_t, index_t, index_t, index_t, index_t, index_t,      \
       const float*, index_t, float*, index_t, float*) const;                                       \
-  EXTERN template void masked_correlate_freq<T>::operator()<A>(                                    \
+  EXTERN template void masked_correlate_rows<T>::operator()<A>(                                    \
       A, const T*, const std::uint8_t*, index_t, index_t, index_t, index_t, const float*, index_t, \
       float*, index_t, float*, float*, float*) const;
 
@@ -337,8 +337,8 @@ namespace quagga {
 namespace quagga {
 
   namespace detail {
-    constexpr index_t kF1dTile = 512;  // channels per task (time axis)
-    constexpr index_t kF1dRows = 256;  // rows per task (time axis)
+    constexpr index_t kF1dTile = 512;  // columns per task (axis 0)
+    constexpr index_t kF1dRows = 256;  // rows per task (axis 0)
     constexpr index_t kF1dRowChunk = 16;
   }  // namespace detail
 
@@ -359,7 +359,7 @@ namespace quagga {
         const index_t c0 = (task % nct) * detail::kF1dTile;
         const index_t r1 = std::min(r0 + detail::kF1dRows, x.rows);
         const index_t c1 = std::min(c0 + detail::kF1dTile, x.cols);
-        simd::dispatch(kernels::correlate_time<T>{}, x.data, x.stride, x.rows, r0, r1, c0, c1, w,
+        simd::dispatch(kernels::correlate_cols<T>{}, x.data, x.stride, x.rows, r0, r1, c0, c1, w,
                        nw, edge, cval, out, out_stride);
       }
     } else if (axis == 1) {
@@ -371,7 +371,7 @@ namespace quagga {
         for (index_t c = 0; c < nch; ++c) {
           const index_t r0 = c * detail::kF1dRowChunk;
           const index_t r1 = std::min(r0 + detail::kF1dRowChunk, x.rows);
-          simd::dispatch(kernels::correlate_freq<T>{}, x.data, x.stride, x.cols, r0, r1, w, nw,
+          simd::dispatch(kernels::correlate_rows<T>{}, x.data, x.stride, x.cols, r0, r1, w, nw,
                          edge, cval, out, out_stride, pad.data());
         }
       }
@@ -399,7 +399,7 @@ namespace quagga {
           const index_t c0 = (task % nct) * detail::kF1dTile;
           const index_t r1 = std::min(r0 + detail::kF1dRows, x.rows);
           const index_t c1 = std::min(c0 + detail::kF1dTile, x.cols);
-          simd::dispatch(kernels::running_mean_time<T>{}, x.data, mask, x.stride, x.rows, r0, r1,
+          simd::dispatch(kernels::running_mean_cols<T>{}, x.data, mask, x.stride, x.rows, r0, r1,
                          c0, c1, nw, edge, cval, out, out_stride, sum.data(), cnt.data());
         }
       }
@@ -409,7 +409,7 @@ namespace quagga {
       for (index_t c = 0; c < nch; ++c) {
         const index_t r0 = c * detail::kF1dRowChunk;
         const index_t r1 = std::min(r0 + detail::kF1dRowChunk, x.rows);
-        simd::dispatch(kernels::running_mean_freq<T>{}, x.data, mask, x.stride, x.cols, r0, r1, nw,
+        simd::dispatch(kernels::running_mean_rows<T>{}, x.data, mask, x.stride, x.cols, r0, r1, nw,
                        edge, cval, out, out_stride);
       }
     } else {
@@ -417,7 +417,7 @@ namespace quagga {
     }
   }
 
-  // Normalised (masked) correlation along `axis`; see masked_correlate_time.
+  // Normalised (masked) correlation along `axis`; see masked_correlate_cols.
   template <class T> void masked_correlate1d(View2D<const T> x, const std::uint8_t* mask, int axis,
                                              const float* w, index_t nw, float* out,
                                              index_t out_stride, int nthreads = 0) {
@@ -436,7 +436,7 @@ namespace quagga {
           const index_t c0 = (task % nct) * detail::kF1dTile;
           const index_t r1 = std::min(r0 + detail::kF1dRows, x.rows);
           const index_t c1 = std::min(c0 + detail::kF1dTile, x.cols);
-          simd::dispatch(kernels::masked_correlate_time<T>{}, x.data, mask, x.stride, x.rows, r0,
+          simd::dispatch(kernels::masked_correlate_cols<T>{}, x.data, mask, x.stride, x.rows, r0,
                          r1, c0, c1, w, nw, out, out_stride, den.data());
         }
       }
@@ -450,7 +450,7 @@ namespace quagga {
         for (index_t c = 0; c < nch; ++c) {
           const index_t r0 = c * detail::kF1dRowChunk;
           const index_t r1 = std::min(r0 + detail::kF1dRowChunk, x.rows);
-          simd::dispatch(kernels::masked_correlate_freq<T>{}, x.data, mask, x.stride, x.cols, r0,
+          simd::dispatch(kernels::masked_correlate_rows<T>{}, x.data, mask, x.stride, x.cols, r0,
                          r1, w, nw, out, out_stride, pv.data(), pw.data(), den.data());
         }
       }

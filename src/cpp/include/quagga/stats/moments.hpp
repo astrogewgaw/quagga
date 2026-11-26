@@ -1,9 +1,10 @@
 // Moments of dynamic spectra along either axis, NaN/mask aware.
 //
-// column_moments: per channel, over time (axis 0) -> count, mean, var, skew,
+// column_moments: per column, over rows (axis 0) -> count, mean, var, skew,
 //                 excess kurtosis, lag-1 autocorrelation.
-// row_moments:    per time sample, over channels (axis 1) -> count, mean, var,
-//                 skew, excess kurtosis.
+// row_moments:    per row, over columns (axis 1) -> the same.
+// For (nchans, nsamples) dynamic spectra, row_moments gives per-channel
+// statistics over time and column_moments per-sample statistics over channels.
 //
 // Definitions (population / biased, as scipy.stats with bias=True):
 //   var  = m2 * n / (n - ddof),  skew = m3 / m2^1.5,  kurt = m4 / m2^2 - 3
@@ -43,12 +44,17 @@ namespace quagga {
                                             index_t acc_stride, double* prevd, double* prevw) const;
     };
 
-    // Row sums for rows [r0, r1): out[6*i + {0..5}] = n, pivot, s1, s2, s3, s4
-    // (sums of (x - pivot)^k over valid samples of row i).
+    // Values per row written by row_sums.
+    inline constexpr int kRowAcc = 10;
+
+    // Row sums for rows [r0, r1): out[kRowAcc*i + {0..5}] = n, pivot, s1, s2,
+    // s3, s4 (sums of (x - pivot)^k over valid samples of row i); with `lag`
+    // also {6..9} = valid pairs, sum d_j d_{j-1}, sum d_j over pairs, sum
+    // d_{j-1} over pairs (d = x - pivot), else zeros.
     template <class T> struct row_sums {
       template <class Arch> void operator()(Arch, const T* x, const std::uint8_t* mask,
                                             index_t stride, index_t ncols, index_t r0, index_t r1,
-                                            double* out) const;
+                                            bool lag, double* out) const;
     };
 
     template <class T> QUAGGA_ALWAYS_INLINE bool valid_value(T v) noexcept {
@@ -204,7 +210,8 @@ namespace quagga {
 
     template <class T> template <class Arch>
     void row_sums<T>::operator()(Arch, const T* x, const std::uint8_t* mask, index_t stride,
-                                 index_t ncols, index_t r0, index_t r1, double* out) const {
+                                 index_t ncols, index_t r0, index_t r1, bool lag,
+                                 double* out) const {
       for (index_t i = r0; i < r1; ++i) {
         const T* QUAGGA_RESTRICT row = x + i * stride;
         const std::uint8_t* QUAGGA_RESTRICT mrow = mask ? mask + i * stride : nullptr;
@@ -242,13 +249,45 @@ namespace quagga {
             s4 += d2 * d2;
           }
         }
-        double* o = out + 6 * (i - r0);
+        double pn = 0, pp = 0, pa = 0, pb = 0;
+        if (lag && mrow) {
+          QUAGGA_SIMD(reduction(+ : pn, pp, pa, pb))
+          for (index_t j = 1; j < ncols; ++j) {
+            const bool okc = valid_value(row[j]) & (mrow[j] == 0);
+            const bool okp = valid_value(row[j - 1]) & (mrow[j - 1] == 0);
+            const double dc = okc ? static_cast<double>(row[j]) - piv : 0.0;
+            const double dp = okp ? static_cast<double>(row[j - 1]) - piv : 0.0;
+            const double wc = okc ? 1.0 : 0.0, wp = okp ? 1.0 : 0.0;
+            pn += wc * wp;
+            pp += dc * dp;
+            pa += dc * wp;
+            pb += dp * wc;
+          }
+        } else if (lag) {
+          QUAGGA_SIMD(reduction(+ : pn, pp, pa, pb))
+          for (index_t j = 1; j < ncols; ++j) {
+            const bool okc = valid_value(row[j]);
+            const bool okp = valid_value(row[j - 1]);
+            const double dc = okc ? static_cast<double>(row[j]) - piv : 0.0;
+            const double dp = okp ? static_cast<double>(row[j - 1]) - piv : 0.0;
+            const double wc = okc ? 1.0 : 0.0, wp = okp ? 1.0 : 0.0;
+            pn += wc * wp;
+            pp += dc * dp;
+            pa += dc * wp;
+            pb += dp * wc;
+          }
+        }
+        double* o = out + kRowAcc * (i - r0);
         o[0] = n;
         o[1] = piv;
         o[2] = s1;
         o[3] = s2;
         o[4] = s3;
         o[5] = s4;
+        o[6] = pn;
+        o[7] = pp;
+        o[8] = pa;
+        o[9] = pb;
       }
     }
 
@@ -257,7 +296,7 @@ namespace quagga {
       A, const T*, const std::uint8_t*, index_t, index_t, index_t, index_t, index_t,         \
       const double*, double*, index_t, double*, double*) const;                              \
   EXTERN template void row_sums<T>::operator()<A>(A, const T*, const std::uint8_t*, index_t, \
-                                                  index_t, index_t, index_t, double*) const;
+                                                  index_t, index_t, index_t, bool, double*) const;
 
 #define QUAGGA_MOMENTS_KERNELS(EXTERN, A)            \
   QUAGGA_MOMENTS_KERNELS_T(EXTERN, A, std::uint8_t)  \
@@ -284,7 +323,7 @@ namespace quagga {
 namespace quagga {
 
   // Output lanes (length = ncols for column_moments, nrows for row_moments).
-  // Any pointer may be null to skip that output (lag1 is ignored for rows).
+  // Any pointer may be null to skip that output.
   struct MomentsOut {
     double* count = nullptr;
     double* mean = nullptr;
@@ -321,9 +360,20 @@ namespace quagga {
       if (o.kurt) o.kurt[k] = flat ? nan : c4 / (c2 * c2) - 3.0;
     }
 
+    // lag1 from the totals n, s1, s2 and the pair sums pn, pp, pa, pb.
+    inline double finalize_lag1(double n, double s1, double s2, double pn, double pp, double pa,
+                                double pb) {
+      if (n <= 0 || pn <= 0) return std::numeric_limits<double>::quiet_NaN();
+      const double m = s1 / n;
+      const double c2 = s2 / n - m * m;
+      const double cov = (pp - m * (pa + pb)) / pn + m * m;
+      const bool flat = c2 <= 1e-14 * (s2 / n > 0 ? s2 / n : 1.0);
+      return flat ? std::numeric_limits<double>::quiet_NaN() : cov / c2;
+    }
+
   }  // namespace detail
 
-  // Per-channel moments over time. `mask` (same shape/stride as x, 1 = flagged)
+  // Per-column moments over rows. `mask` (same shape/stride as x, 1 = flagged)
   // may be null. ddof applies to var only.
   template <class T> void column_moments(View2D<const T> x, const std::uint8_t* mask, double ddof,
                                          const MomentsOut& out, int nthreads = 0) {
@@ -371,7 +421,6 @@ namespace quagga {
       }
     }
 
-    constexpr double nan = std::numeric_limits<double>::quiet_NaN();
     QUAGGA_OMP_PARALLEL_FOR(num_threads(nt) schedule(static))
     for (index_t j = 0; j < nc; ++j) {
       double a[kernels::kColAcc] = {};
@@ -380,22 +429,11 @@ namespace quagga {
         for (int k = 0; k < kernels::kColAcc; ++k) a[k] += p[k * nc + j];
       }
       detail::finalize_moments(a[0], pivot[j], a[1], a[2], a[3], a[4], ddof, j, out);
-      if (out.lag1) {
-        const double n = a[0], pn = a[5];
-        if (n <= 0 || pn <= 0) {
-          out.lag1[j] = nan;
-        } else {
-          const double m = a[1] / n;
-          double c2 = a[2] / n - m * m;
-          const double cov = (a[6] - m * (a[7] + a[8])) / pn + m * m;
-          const bool flat = c2 <= 1e-14 * (a[2] / n > 0 ? a[2] / n : 1.0);
-          out.lag1[j] = flat ? nan : cov / c2;
-        }
-      }
+      if (out.lag1) out.lag1[j] = detail::finalize_lag1(a[0], a[1], a[2], a[5], a[6], a[7], a[8]);
     }
   }
 
-  // Per-sample moments over channels.
+  // Per-row moments over columns.
   template <class T> void row_moments(View2D<const T> x, const std::uint8_t* mask, double ddof,
                                       const MomentsOut& out, int nthreads = 0) {
     constexpr index_t kRows = 64;
@@ -404,14 +442,17 @@ namespace quagga {
     const index_t nchunks = (nr + kRows - 1) / kRows;
     QUAGGA_OMP(parallel num_threads(nt))
     {
-      double buf[6 * kRows];
+      double buf[kernels::kRowAcc * kRows];
       QUAGGA_OMP_FOR(schedule(static))
       for (index_t c = 0; c < nchunks; ++c) {
         const index_t r0 = c * kRows, r1 = (r0 + kRows < nr) ? r0 + kRows : nr;
-        simd::dispatch(kernels::row_sums<T>{}, x.data, mask, x.stride, x.cols, r0, r1, buf);
+        simd::dispatch(kernels::row_sums<T>{}, x.data, mask, x.stride, x.cols, r0, r1,
+                       out.lag1 != nullptr, buf);
         for (index_t i = r0; i < r1; ++i) {
-          const double* o = buf + 6 * (i - r0);
+          const double* o = buf + kernels::kRowAcc * (i - r0);
           detail::finalize_moments(o[0], o[1], o[2], o[3], o[4], o[5], ddof, i, out);
+          if (out.lag1)
+            out.lag1[i] = detail::finalize_lag1(o[0], o[2], o[3], o[6], o[7], o[8], o[9]);
         }
       }
     }

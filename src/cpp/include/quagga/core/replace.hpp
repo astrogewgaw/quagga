@@ -78,11 +78,12 @@ namespace quagga {
 
   // Replace flagged samples (mask != 0, or NaN for float data) in place.
   //   constant : `value`
-  //   mean     : per-channel mean of the unflagged samples
+  //   mean     : per-channel (row) mean of the unflagged samples
   //   median   : per-channel median of the unflagged samples
   //   noise    : Gaussian with the per-channel mean and std of the unflagged
   //              samples, from a counter-based RNG keyed on (seed, i * ncols + j),
   //              so the result is independent of thread count.
+  // x is (nchans, nsamples).
   // Channels with no unflagged samples use the median of the other channels'
   // statistics (or `value` if every channel is flagged). Integer outputs are
   // rounded half-to-even and clipped. Returns the number of samples replaced.
@@ -94,19 +95,19 @@ namespace quagga {
     const int nt = resolve_threads(nthreads);
     View2D<const T> cx = x;
 
-    std::vector<double> center(static_cast<std::size_t>(nc), value);
-    std::vector<double> spread(static_cast<std::size_t>(nc), 0.0);
+    std::vector<double> center(static_cast<std::size_t>(nr), value);
+    std::vector<double> spread(static_cast<std::size_t>(nr), 0.0);
     if (method == FillMethod::mean || method == FillMethod::noise) {
-      std::vector<double> var(static_cast<std::size_t>(nc));
+      std::vector<double> var(static_cast<std::size_t>(nr));
       MomentsOut o;
       o.mean = center.data();
       o.var = var.data();
-      column_moments(cx, mask, 0.0, o, nthreads);
+      row_moments(cx, mask, 0.0, o, nthreads);
       detail::patch_channel_stats(center, value);
       detail::patch_channel_stats(var, 0.0);
-      for (index_t j = 0; j < nc; ++j) spread[j] = std::sqrt(var[j]);
+      for (index_t i = 0; i < nr; ++i) spread[i] = std::sqrt(var[i]);
     } else if (method == FillMethod::median) {
-      median(cx, mask, 0, center.data(), nthreads);
+      median(cx, mask, 1, center.data(), nthreads);
       detail::patch_channel_stats(center, value);
     }
 
@@ -120,11 +121,11 @@ namespace quagga {
         bool bad = mrow && mrow[j];
         if constexpr (std::is_floating_point_v<T>) bad = bad || std::isnan(row[j]);
         if (!bad) continue;
-        double v = center[j];
+        double v = center[i];
         if (method == FillMethod::noise) {
           const auto counter = static_cast<std::uint64_t>(i) * static_cast<std::uint64_t>(nc)
                                + static_cast<std::uint64_t>(j);
-          v += spread[j] * rng::normal(seed, counter);
+          v += spread[i] * rng::normal(seed, counter);
         }
         row[j] = to_dtype_value<T>(v, nan_fill);
         ++replaced;
