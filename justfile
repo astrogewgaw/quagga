@@ -38,6 +38,7 @@ default:
 @uninstall: && clean
     echo "Uninstalling {{pkg}}..."
     pip uninstall {{pkg}}
+    rm -rf build/
     rm -rf src/{{pkg}}.egg-info
     rm -rf src/{{pkg}}/_version.py
 
@@ -45,3 +46,16 @@ default:
 @docs:
     echo "Building docs for {{pkg}}..."
     sphinx-reload docs
+
+# Run benchmarks.
+@bench:
+    pytest benchmarks --benchmark-only --benchmark-columns=min,median,mean,ops
+
+# Regenerate type stubs for the C++ extension.
+@stubs:
+    python -m nanobind.stubgen -P -m quagga._core -o src/quagga/_core.pyi
+    echo "Wrote src/quagga/_core.pyi"
+
+# Check per-arch SIMD objects for ODR-unsafe weak symbols.
+@check-simd:
+    python tools/check_simd_symbols.py build

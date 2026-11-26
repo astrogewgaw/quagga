@@ -1,6 +1,6 @@
 [build-system]
 build-backend = "scikit_build_core.build"
-requires = ["scikit-build-core >=0.4.3", "nanobind >=1.3.2"]
+requires = ["scikit-build-core >=0.10", "nanobind >=2.4"]
 
 [project]
 name = "quagga"
@@ -9,7 +9,7 @@ readme = "README.md"
 requires-python = ">=3.10"
 license = { file = "LICENSE" }
 description = "Fast RFI mitigation for radio data."
-authors = [{ name = "Ujjwal Panda", email = "ujjwapanda97@gmail.com" }]
+authors = [{ name = "Ujjwal Panda", email = "ujjwalpanda97@gmail.com" }]
 
 dependencies = [
   "numpy",
@@ -19,15 +19,62 @@ classifiers = [
   "Operating System :: Unix",
   "Operating System :: MacOS :: MacOS X",
   "Operating System :: Microsoft :: Windows",
+  "Programming Language :: C++",
   "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
   "License :: OSI Approved :: MIT License",
   "Topic :: Scientific/Engineering :: Astronomy",
 ]
 
+[project.optional-dependencies]
+test = ["pytest"]
+# Reference implementations for validation. Local only (never in CI for now);
+# tests using them are marked `reference`.
+reference = ["scipy", "jess", "iqrm"]
+bench = ["pytest", "pytest-benchmark"]
+dev = ["quagga[test,reference,bench]", "nanobind >=2.4", "scikit-build-core >=0.10"]
+
 [tool.scikit-build]
+# Stable-ABI (abi3) wheel for 3.12+; 3.10/3.11 get version-specific wheels.
 wheel.py-api = "cp312"
-minimum-version = "0.4"
+minimum-version = "0.10"
 build-dir = "build/{wheel_tag}"
+cmake.version = ">=3.24"
+cmake.build-type = "Release"
+# Local agent notes are never shipped.
+sdist.exclude = ["CLAUDE.md", "TODO.md", ".github"]
+
+[tool.scikit-build.cmake.define]
+QUAGGA_OPENMP = "ON"
+QUAGGA_SIMD_DISPATCH = "ON"
+QUAGGA_NATIVE = "OFF"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py", "bench_*.py"]
+addopts = ["-ra", "--strict-markers"]
+markers = [
+  "slow: long-running tests",
+  "reference: compares against upstream/reference implementations (local only; skipped on CI)",
+]
+
+[tool.cibuildwheel]
+build = ["cp310-*", "cp311-*", "cp312-*"]  # cp312 builds the abi3 wheel for 3.12+
+skip = ["*-win32", "*-manylinux_i686", "*-musllinux_i686"]
+test-extras = ["test"]
+# Double quotes: on Windows the command runs through cmd, which ignores ''.
+test-command = 'pytest {project}/tests -q -m "not reference"'
+build-verbosity = 1
+
+[tool.cibuildwheel.linux]
+# Limit threads on shared CI runners; tests also compare 1 vs N threads explicitly.
+test-environment = { OMP_NUM_THREADS = "2" }
+
+[tool.cibuildwheel.macos]
+# Apple clang has no OpenMP runtime. Homebrew's libomp targets the runner's
+# macOS, so use conda-forge's llvm-openmp (macOS 11.0); delocate bundles it.
+before-all = "bash {project}/tools/macos_install_libomp.sh /tmp/quagga-libomp"
+environment = { OpenMP_ROOT = "/tmp/quagga-libomp", MACOSX_DEPLOYMENT_TARGET = "11.0" }

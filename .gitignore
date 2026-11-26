@@ -15,10 +15,16 @@ __pycache__
 docs/_build
 .pytest_cache
 .ipynb_checkpoints
-src/grup/_version.py
+src/quagga/_version.py
 
 *.o
 *.so
 *.egg
 *.py[cod]
 *.egg-info
+
+# benchmarks
+.benchmarks
+
+# clangd
+compile_commands.json
