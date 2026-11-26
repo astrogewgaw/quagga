@@ -44,7 +44,7 @@ def moments(x: Annotated[NDArray[numpy.uint16], dict(shape=(None, None), order='
 
 @overload
 def moments(x: Annotated[NDArray[numpy.float32], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, axis: int, ddof: float, nthreads: int) -> tuple:
-    """(count, mean, var, skew, kurt, lag1|None) along axis."""
+    """(count, mean, var, skew, kurt, lag1) along axis."""
 
 @overload
 def quantiles(x: Annotated[NDArray[numpy.uint8], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, axis: int, qs: Annotated[NDArray[numpy.float64], dict(shape=(None,), order='C', device='cpu', writable=False)], nthreads: int) -> Annotated[NDArray[numpy.float64], dict(shape=(None, None))]: ...
@@ -121,8 +121,8 @@ def masked_correlate1d(x: Annotated[NDArray[numpy.float32], dict(shape=(None, No
     Normalised correlation over valid samples (NaN where the centre is invalid).
     """
 
-def dilate(mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)], size_time: int, size_freq: int, nthreads: int) -> Annotated[NDArray[numpy.bool_], dict(shape=(None, None))]:
-    """Binary dilation with a (size_time, size_freq) box."""
+def dilate(mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)], size_rows: int, size_cols: int, nthreads: int) -> Annotated[NDArray[numpy.bool_], dict(shape=(None, None))]:
+    """Binary dilation with a (size_rows, size_cols) box."""
 
 @overload
 def fill_masked(x: Annotated[NDArray[numpy.uint8], dict(shape=(None, None), order='C', device='cpu')], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, method: str, value: float, seed: int, nthreads: int) -> int: ...
@@ -153,7 +153,9 @@ def subband_mad(x: Annotated[NDArray[numpy.uint16], dict(shape=(None, None), ord
 
 @overload
 def subband_mad(x: Annotated[NDArray[numpy.float32], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, limits: Annotated[NDArray[numpy.int64], dict(shape=(None,), order='C', device='cpu', writable=False)], scale: float, nthreads: int) -> tuple:
-    """(mad * scale, median) per row and subband; shape (nsamples, nsub)."""
+    """
+    (mad * scale, median) per channel subband and sample; shape (nsub, nsamples).
+    """
 
 def iqrm_mask(x: Annotated[NDArray[numpy.float64], dict(shape=(None,), order='C', device='cpu', writable=False)], radius: int, threshold: float) -> Annotated[NDArray[numpy.bool_], dict(shape=(None,))]:
     """IQRM outlier mask of a 1-D statistic (NaN = known bad)."""
@@ -170,58 +172,40 @@ def affine(x: Annotated[NDArray[numpy.uint16], dict(shape=(None, None), order='C
 @overload
 def affine(x: Annotated[NDArray[numpy.float32], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, a: Annotated[NDArray[numpy.float32], dict(shape=(None,), order='C', device='cpu', writable=False)] | None, b: Annotated[NDArray[numpy.float32], dict(shape=(None,), order='C', device='cpu', writable=False)] | None, c: Annotated[NDArray[numpy.float32], dict(shape=(None,), order='C', device='cpu', writable=False)] | None, r: Annotated[NDArray[numpy.float32], dict(shape=(None,), order='C', device='cpu', writable=False)] | None, keep_masked: bool, fill: float, out_dtype: str, nthreads: int) -> object:
     """
-    out = a[j] * x + r[i] * b[j] + c[j] as out_dtype (integers: round half to even, clip; NaN -> 0).
+    out = a[i] * x + b[i] * r[j] + c[i] as out_dtype (integers: round half to even, clip; NaN -> 0).
     """
 
 @overload
-def row_weighted_sum(x: Annotated[NDArray[numpy.uint8], dict(shape=(None, None), order='C', device='cpu', writable=False)], w: Annotated[NDArray[numpy.float64], dict(shape=(None,), order='C', device='cpu', writable=False)], nthreads: int) -> Annotated[NDArray[numpy.float64], dict(shape=(None,))]: ...
+def weighted_col_sum(x: Annotated[NDArray[numpy.uint8], dict(shape=(None, None), order='C', device='cpu', writable=False)], w: Annotated[NDArray[numpy.float64], dict(shape=(None,), order='C', device='cpu', writable=False)], nthreads: int) -> Annotated[NDArray[numpy.float64], dict(shape=(None,))]: ...
 
 @overload
-def row_weighted_sum(x: Annotated[NDArray[numpy.uint16], dict(shape=(None, None), order='C', device='cpu', writable=False)], w: Annotated[NDArray[numpy.float64], dict(shape=(None,), order='C', device='cpu', writable=False)], nthreads: int) -> Annotated[NDArray[numpy.float64], dict(shape=(None,))]: ...
+def weighted_col_sum(x: Annotated[NDArray[numpy.uint16], dict(shape=(None, None), order='C', device='cpu', writable=False)], w: Annotated[NDArray[numpy.float64], dict(shape=(None,), order='C', device='cpu', writable=False)], nthreads: int) -> Annotated[NDArray[numpy.float64], dict(shape=(None,))]: ...
 
 @overload
-def row_weighted_sum(x: Annotated[NDArray[numpy.float32], dict(shape=(None, None), order='C', device='cpu', writable=False)], w: Annotated[NDArray[numpy.float64], dict(shape=(None,), order='C', device='cpu', writable=False)], nthreads: int) -> Annotated[NDArray[numpy.float64], dict(shape=(None,))]:
-    """out[i] = sum_j w[j] * x[i, j]."""
+def weighted_col_sum(x: Annotated[NDArray[numpy.float32], dict(shape=(None, None), order='C', device='cpu', writable=False)], w: Annotated[NDArray[numpy.float64], dict(shape=(None,), order='C', device='cpu', writable=False)], nthreads: int) -> Annotated[NDArray[numpy.float64], dict(shape=(None,))]:
+    """out[j] = sum_i w[i] * x[i, j] (rows with w = 0 skipped)."""
 
 @overload
-def patch_detect(x: Annotated[NDArray[numpy.uint8], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, nthreads: int) -> Annotated[NDArray[numpy.bool_], dict(shape=(None,))]: ...
+def flat_columns(x: Annotated[NDArray[numpy.uint8], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, nthreads: int) -> Annotated[NDArray[numpy.bool_], dict(shape=(None,))]: ...
 
 @overload
-def patch_detect(x: Annotated[NDArray[numpy.uint16], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, nthreads: int) -> Annotated[NDArray[numpy.bool_], dict(shape=(None,))]: ...
+def flat_columns(x: Annotated[NDArray[numpy.uint16], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, nthreads: int) -> Annotated[NDArray[numpy.bool_], dict(shape=(None,))]: ...
 
 @overload
-def patch_detect(x: Annotated[NDArray[numpy.float32], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, nthreads: int) -> Annotated[NDArray[numpy.bool_], dict(shape=(None,))]:
-    """Rows with zero variance (and their neighbours)."""
+def flat_columns(x: Annotated[NDArray[numpy.float32], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, nthreads: int) -> Annotated[NDArray[numpy.bool_], dict(shape=(None,))]:
+    """
+    Samples whose valid values are all equal across channels (and their neighbours).
+    """
 
 @overload
-def fill_rows(x: Annotated[NDArray[numpy.uint8], dict(shape=(None, None), order='C', device='cpu')], rows: Annotated[NDArray[numpy.bool_], dict(shape=(None,), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, method: str, value: float, seed: int, nthreads: int) -> int: ...
+def regress_rows(x: Annotated[NDArray[numpy.uint8], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, r: Annotated[NDArray[numpy.float64], dict(shape=(None,), order='C', device='cpu', writable=False)], nthreads: int) -> tuple: ...
 
 @overload
-def fill_rows(x: Annotated[NDArray[numpy.uint16], dict(shape=(None, None), order='C', device='cpu')], rows: Annotated[NDArray[numpy.bool_], dict(shape=(None,), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, method: str, value: float, seed: int, nthreads: int) -> int: ...
+def regress_rows(x: Annotated[NDArray[numpy.uint16], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, r: Annotated[NDArray[numpy.float64], dict(shape=(None,), order='C', device='cpu', writable=False)], nthreads: int) -> tuple: ...
 
 @overload
-def fill_rows(x: Annotated[NDArray[numpy.float32], dict(shape=(None, None), order='C', device='cpu')], rows: Annotated[NDArray[numpy.bool_], dict(shape=(None,), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, method: str, value: float, seed: int, nthreads: int) -> int:
-    """Replace flagged rows in place."""
-
-@overload
-def fill_channels(x: Annotated[NDArray[numpy.uint8], dict(shape=(None, None), order='C', device='cpu')], chans: Annotated[NDArray[numpy.bool_], dict(shape=(None,), order='C', device='cpu', writable=False)], mean: Annotated[NDArray[numpy.float64], dict(shape=(None,), order='C', device='cpu', writable=False)], std: Annotated[NDArray[numpy.float64], dict(shape=(None,), order='C', device='cpu', writable=False)] | None, seed: int, nthreads: int) -> int: ...
-
-@overload
-def fill_channels(x: Annotated[NDArray[numpy.uint16], dict(shape=(None, None), order='C', device='cpu')], chans: Annotated[NDArray[numpy.bool_], dict(shape=(None,), order='C', device='cpu', writable=False)], mean: Annotated[NDArray[numpy.float64], dict(shape=(None,), order='C', device='cpu', writable=False)], std: Annotated[NDArray[numpy.float64], dict(shape=(None,), order='C', device='cpu', writable=False)] | None, seed: int, nthreads: int) -> int: ...
-
-@overload
-def fill_channels(x: Annotated[NDArray[numpy.float32], dict(shape=(None, None), order='C', device='cpu')], chans: Annotated[NDArray[numpy.bool_], dict(shape=(None,), order='C', device='cpu', writable=False)], mean: Annotated[NDArray[numpy.float64], dict(shape=(None,), order='C', device='cpu', writable=False)], std: Annotated[NDArray[numpy.float64], dict(shape=(None,), order='C', device='cpu', writable=False)] | None, seed: int, nthreads: int) -> int:
-    """Replace flagged channels in place with mean + std * N(0, 1)."""
-
-@overload
-def regress_columns(x: Annotated[NDArray[numpy.uint8], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, r: Annotated[NDArray[numpy.float64], dict(shape=(None,), order='C', device='cpu', writable=False)], nthreads: int) -> tuple: ...
-
-@overload
-def regress_columns(x: Annotated[NDArray[numpy.uint16], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, r: Annotated[NDArray[numpy.float64], dict(shape=(None,), order='C', device='cpu', writable=False)], nthreads: int) -> tuple: ...
-
-@overload
-def regress_columns(x: Annotated[NDArray[numpy.float32], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, r: Annotated[NDArray[numpy.float64], dict(shape=(None,), order='C', device='cpu', writable=False)], nthreads: int) -> tuple:
-    """(slope, intercept) of x[:, j] ~ slope * r + intercept."""
+def regress_rows(x: Annotated[NDArray[numpy.float32], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, r: Annotated[NDArray[numpy.float64], dict(shape=(None,), order='C', device='cpu', writable=False)], nthreads: int) -> tuple:
+    """(slope, intercept) of x[i, :] ~ slope * r + intercept."""
 
 @overload
 def flag_subbands(x: Annotated[NDArray[numpy.uint8], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, limits: Annotated[NDArray[numpy.int64], dict(shape=(None,), order='C', device='cpu', writable=False)], center: Annotated[NDArray[numpy.float64], dict(shape=(None, None), order='C', device='cpu', writable=False)], cut: Annotated[NDArray[numpy.float64], dict(shape=(None, None), order='C', device='cpu', writable=False)], two_sided: bool, nthreads: int) -> tuple: ...
@@ -231,13 +215,13 @@ def flag_subbands(x: Annotated[NDArray[numpy.uint16], dict(shape=(None, None), o
 
 @overload
 def flag_subbands(x: Annotated[NDArray[numpy.float32], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, limits: Annotated[NDArray[numpy.int64], dict(shape=(None,), order='C', device='cpu', writable=False)], center: Annotated[NDArray[numpy.float64], dict(shape=(None, None), order='C', device='cpu', writable=False)], cut: Annotated[NDArray[numpy.float64], dict(shape=(None, None), order='C', device='cpu', writable=False)], two_sided: bool, nthreads: int) -> tuple:
-    """(mask | outliers, number newly flagged)."""
+    """(outliers outside mask, number flagged)."""
 
 @overload
-def sumthreshold_pass(x: Annotated[NDArray[numpy.float32], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)], axis: int, window: int, chi: float, absolute: bool, skip_last: bool, nthreads: int) -> tuple: ...
+def sumthreshold_pass(x: Annotated[NDArray[numpy.float32], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)], axis: int, window: int, chi: float, absolute: bool, nthreads: int) -> tuple: ...
 
 @overload
-def sumthreshold_pass(x: Annotated[NDArray[numpy.float64], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)], axis: int, window: int, chi: float, absolute: bool, skip_last: bool, nthreads: int) -> tuple:
+def sumthreshold_pass(x: Annotated[NDArray[numpy.float64], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)], axis: int, window: int, chi: float, absolute: bool, nthreads: int) -> tuple:
     """
     One SumThreshold pass: (mask | windows whose unflagged sum > chi * count, number newly flagged).
     """

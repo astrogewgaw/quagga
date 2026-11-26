@@ -1,64 +1,33 @@
-"""Mask utilities. Masks are boolean arrays shaped like the data, True = flagged."""
+"""Operations on masks: boolean ``(nchans, nsamples)`` arrays, True = flagged."""
 
 from __future__ import annotations
 
 import numpy as np
 
 from . import _core
-from ._validate import norm_threads, norm_window
+from ._validate import norm_axis, norm_threads, norm_window
 
-__all__ = ["dilate", "flag_occupancy", "flag_edges", "occupancy", "sir"]
+__all__ = ["dilate", "sir", "occupancy", "flag_occupancy", "flag_edges"]
+
+
+def _as_mask2d(mask) -> np.ndarray:
+    m = np.ascontiguousarray(np.asarray(mask, dtype=np.bool_))
+    if m.ndim != 2:
+        raise ValueError(f"mask must be 2-D (nchans, nsamples); got shape {m.shape}")
+    return m
 
 
 def dilate(mask, size: int | tuple[int, int] = 3, *, nthreads: int | None = None) -> np.ndarray:
-    """Binary dilation with a ``(size_time, size_freq)`` box of ones, as
+    """Grow flagged regions with a ``(size_freq, size_time)`` box, as
     ``scipy.ndimage.binary_dilation(mask, np.ones(size))``. An int applies to
-    both axes; use 1 to leave an axis alone."""
-    m = np.ascontiguousarray(np.asarray(mask, dtype=np.bool_))
-    if m.ndim != 2:
-        raise ValueError(f"mask must be 2-D; got shape {m.shape}")
-    st, sf = (size, size) if np.ndim(size) == 0 else tuple(size)
-    return _core.dilate(m, norm_window(st, name="size"), norm_window(sf, name="size"),
+    both axes; 1 leaves an axis alone."""
+    m = _as_mask2d(mask)
+    if isinstance(size, (int, np.integer)):
+        sf = st = int(size)
+    else:
+        sf, st = size
+    return _core.dilate(m, norm_window(sf, name="size"), norm_window(st, name="size"),
                         norm_threads(nthreads))
-
-
-def occupancy(mask, axis: int = 0) -> np.ndarray:
-    """Fraction of flagged samples per channel (``axis=0``) or per time
-    sample (``axis=1``)."""
-    m = np.asarray(mask, dtype=np.bool_)
-    return m.mean(axis=axis)
-
-
-def flag_occupancy(mask, max_frac_time: float | None = 0.5,
-                   max_frac_freq: float | None = 0.5) -> np.ndarray:
-    """Flag whole time samples / channels whose flagged fraction exceeds the
-    given limits (dpflgr ``flag_fraction``). ``None`` disables a direction.
-
-    ``max_frac_time`` applies to each time sample (fraction over channels),
-    ``max_frac_freq`` to each channel (fraction over time). Both fractions
-    are computed from the input mask. Returns a new mask.
-    """
-    m = np.asarray(mask, dtype=np.bool_)
-    out = m.copy()
-    if max_frac_time is not None:
-        out[m.mean(axis=1) > max_frac_time, :] = True
-    if max_frac_freq is not None:
-        out[:, m.mean(axis=0) > max_frac_freq] = True
-    return out
-
-
-def flag_edges(mask, n_time: int = 0, n_freq: int = 0) -> np.ndarray:
-    """Flag ``n_time`` samples at both ends of the time axis and ``n_freq``
-    channels at both ends of the band (dpflgr ``flag_window``). Returns a
-    new mask."""
-    out = np.array(mask, dtype=np.bool_, copy=True)
-    if n_time > 0:
-        out[:n_time, :] = True
-        out[-n_time:, :] = True
-    if n_freq > 0:
-        out[:, :n_freq] = True
-        out[:, -n_freq:] = True
-    return out
 
 
 def sir(mask, eta: float = 0.2, axis: int | str = "both", *,
@@ -72,17 +41,47 @@ def sir(mask, eta: float = 0.2, axis: int | str = "both", *,
     leaves the mask unchanged and larger ``eta`` is more aggressive (0.2 is
     AOFlagger's default). Linear time per lane.
 
-    ``axis`` is 0 (time), 1 (frequency) or ``"both"``, which ORs the two
-    single-axis results of the *input* mask (as AOFlagger). Returns a new mask.
+    ``axis`` is ``"time"``, ``"freq"`` or ``"both"`` (the OR of the two
+    single-axis results of the input mask, as AOFlagger). Returns a new mask
+    that includes the input.
     """
-    m = np.ascontiguousarray(np.asarray(mask, dtype=np.bool_))
-    if m.ndim != 2:
-        raise ValueError(f"mask must be 2-D; got shape {m.shape}")
+    m = _as_mask2d(mask)
     nt = norm_threads(nthreads)
     if axis == "both":
         return _core.sir(m, float(eta), 0, nt) | _core.sir(m, float(eta), 1, nt)
-    if axis in (0, -2):
-        return _core.sir(m, float(eta), 0, nt)
-    if axis in (1, -1):
-        return _core.sir(m, float(eta), 1, nt)
-    raise ValueError(f"axis must be 0, 1 or 'both'; got {axis!r}")
+    return _core.sir(m, float(eta), norm_axis(axis), nt)
+
+
+def occupancy(mask, axis: int | str = "time") -> np.ndarray:
+    """Flagged fraction of each channel (``axis="time"``, over samples) or of
+    each time sample (``axis="freq"``, over channels)."""
+    m = _as_mask2d(mask)
+    return m.mean(axis=norm_axis(axis))
+
+
+def flag_occupancy(mask, max_chan_frac: float | None = 0.5,
+                   max_sample_frac: float | None = 0.5) -> np.ndarray:
+    """Flag whole channels whose flagged fraction exceeds ``max_chan_frac``
+    and whole time samples whose flagged fraction exceeds
+    ``max_sample_frac`` (``None`` disables either). Both fractions come from
+    the input mask. Returns a new mask that includes the input."""
+    m = _as_mask2d(mask)
+    out = m.copy()
+    if max_chan_frac is not None:
+        out[m.mean(axis=1) > max_chan_frac, :] = True
+    if max_sample_frac is not None:
+        out[:, m.mean(axis=0) > max_sample_frac] = True
+    return out
+
+
+def flag_edges(mask, nchans: int = 0, nsamples: int = 0) -> np.ndarray:
+    """Flag ``nchans`` channels at both band edges and ``nsamples`` samples at
+    both ends of the time axis. Returns a new mask that includes the input."""
+    out = np.array(_as_mask2d(mask), copy=True)
+    if nchans > 0:
+        out[:nchans] = True
+        out[-nchans:] = True
+    if nsamples > 0:
+        out[:, :nsamples] = True
+        out[:, -nsamples:] = True
+    return out
