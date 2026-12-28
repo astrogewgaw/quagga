@@ -31,7 +31,9 @@ def valid_mask(x: np.ndarray, mask: np.ndarray | None) -> np.ndarray:
     return v
 
 
-def moments(x: np.ndarray, mask: np.ndarray | None, axis: int, ddof: float = 0.0):
+def moments(
+    x: np.ndarray, mask: np.ndarray | None, axis: int, ddof: float = 0.0
+):
     xf = x.astype(np.float64)
     v = valid_mask(x, mask)
     xm = np.where(v, xf, np.nan)
@@ -71,7 +73,9 @@ def masked_lanes(x: np.ndarray, mask: np.ndarray | None, axis: int):
 def quantiles(x, mask, axis, qs):
     out = []
     for lane in masked_lanes(x, mask, axis):
-        out.append(np.quantile(lane, qs) if lane.size else np.full(len(qs), np.nan))
+        out.append(
+            np.quantile(lane, qs) if lane.size else np.full(len(qs), np.nan)
+        )
     return np.array(out).T
 
 
@@ -85,7 +89,9 @@ def mad(x, mask, axis, scale=1.0):
     return np.array(out)
 
 
-def windows(x: np.ndarray, window: int, axis: int, mode: str, cval: float = 0.0):
+def windows(
+    x: np.ndarray, window: int, axis: int, mode: str, cval: float = 0.0
+):
     """Sliding windows (last axis) with scipy.ndimage placement (origin 0)."""
     h = window // 2
     pad = [(0, 0), (0, 0)]
@@ -123,11 +129,13 @@ def correlate1d(x, weights, axis, mode="reflect", cval=0.0):
     return windows(x, len(w), axis, mode, cval) @ w
 
 
-def savgol_coeffs(window: int, polyorder: int, deriv: int = 0, delta: float = 1.0):
+def savgol_coeffs(
+    window: int, polyorder: int, deriv: int = 0, delta: float = 1.0
+):
     h = window // 2
     t = np.arange(window) - h
-    A = np.vander(t, polyorder + 1, increasing=True).astype(np.float64)
-    pinv = np.linalg.pinv(A)
+    vander = np.vander(t, polyorder + 1, increasing=True).astype(np.float64)
+    pinv = np.linalg.pinv(vander)
     from math import factorial
 
     return pinv[deriv] * factorial(deriv) / delta**deriv
@@ -240,7 +248,9 @@ def subband_mad(x, limits, mask=None):
             lane = xf[i, a:b][v[i, a:b]]
             if lane.size:
                 med[i, s] = np.median(lane)
-                mad_[i, s] = np.median(np.abs(lane - med[i, s])) * 1.482602218505602
+                mad_[i, s] = (
+                    np.median(np.abs(lane - med[i, s])) * 1.482602218505602
+                )
     return mad_, med
 
 
@@ -259,7 +269,9 @@ def iqrm_mask(x, radius, threshold):
         q1, med, q3 = np.nanpercentile(d, [25, 50, 75])
         with np.errstate(invalid="ignore"):
             hit = (d - med) > threshold * (q3 - q1) / 1.349
-        edges |= set(zip(j[hit].tolist(), np.flatnonzero(hit).tolist()))
+        edges |= set(
+            zip(j[hit].tolist(), np.flatnonzero(hit).tolist(), strict=True)
+        )
     cast, rec = {}, {}
     for a, b in edges:
         cast[a] = cast.get(a, 0) + 1
@@ -291,7 +303,7 @@ def sumthreshold_pass(x, mask, axis, window, chi, absolute=False):
 
 
 def sir_lane(m, eta):
-    """Brute-force SIR: flag every interval whose flagged fraction >= 1 - eta."""
+    """Brute-force SIR: flag intervals whose flagged fraction >= 1 - eta."""
     n = len(m)
     out = m.astype(bool).copy()
     f = np.concatenate([[0], np.cumsum(m)])

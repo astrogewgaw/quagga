@@ -28,7 +28,9 @@ def arpls_oracle(y, lam, ratio=0.05, itermax=10, mask=None):
         if not s > 0:
             break
         with np.errstate(over="ignore"):
-            wn = np.where(fixed, 0.0, 1.0 / (1 + np.exp(2 * (r - (2 * s - m)) / s)))
+            wn = np.where(
+                fixed, 0.0, 1.0 / (1 + np.exp(2 * (r - (2 * s - m)) / s))
+            )
         if np.linalg.norm(w - wn) / np.linalg.norm(w) < ratio:
             break
         w = wn
@@ -72,7 +74,9 @@ def test_arpls_mask_nan_batch_threads():
     batch = np.stack([peaked(200, seed=s)[0] for s in range(37)])
     z1 = bandpass.arpls(batch, 1e4, nthreads=1)
     for k in (0, 17, 36):
-        np.testing.assert_allclose(z1[k], bandpass.arpls(batch[k], 1e4), rtol=1e-12)
+        np.testing.assert_allclose(
+            z1[k], bandpass.arpls(batch[k], 1e4), rtol=1e-12
+        )
     np.testing.assert_array_equal(bandpass.arpls(batch, 1e4, nthreads=4), z1)
     assert np.isnan(bandpass.arpls(y[:5], 10.0, mask=np.ones(5, bool))).all()
     with pytest.raises(ValueError):
@@ -90,7 +94,9 @@ def test_fitters_follow_baseline_under_rfi(method):
     kw = {"lam": 1e5} if method == "arpls" else {}
     fit = bandpass.fit(y, method, **kw)
     tol = {"poly": 2.5, "cheb": 2.5}.get(method, 1.5)
-    inner = slice(50, -50)  # running medians and polynomials are weakest at the ends
+    inner = slice(
+        50, -50
+    )  # running medians and polynomials are weakest at the ends
     assert np.abs(fit - base)[inner].max() < tol, method
     # 2-D: every row fitted independently.
     two = bandpass.fit(np.stack([y, y + 5]), method, **kw)
@@ -101,7 +107,8 @@ def test_fitters_follow_baseline_under_rfi(method):
     yy = y.copy()
     yy[1000:1100] = 1e6
     assert (
-        np.abs(bandpass.fit(yy, method, mask=m, **kw) - base)[inner].max() < tol + 0.5
+        np.abs(bandpass.fit(yy, method, mask=m, **kw) - base)[inner].max()
+        < tol + 0.5
     )
 
 
@@ -125,7 +132,9 @@ def test_median_and_fit_dispatch():
     np.testing.assert_allclose(
         bandpass.fit(v, "median", width=3), bandpass.median(v, 3)
     )
-    np.testing.assert_allclose(bandpass.fit(v, lambda a, mask=None: a * 0 + 1), 1.0)
+    np.testing.assert_allclose(
+        bandpass.fit(v, lambda a, mask=None: a * 0 + 1), 1.0
+    )
     with pytest.raises(ValueError):
         bandpass.fit(v, "nope")
     assert np.isnan(bandpass.poly(np.array([np.nan, np.nan, 1.0]))).all()
@@ -158,4 +167,6 @@ def test_bspline_basis(nk):
     np.testing.assert_allclose(b.sum(axis=1), 1.0, atol=1e-12)
     for i in (0, 5, 36):
         for j in range(nk):
-            assert b[i, j] == pytest.approx(bspline_scalar(x[i], t, 3, j), abs=1e-12)
+            assert b[i, j] == pytest.approx(
+                bspline_scalar(x[i], t, 3, j), abs=1e-12
+            )

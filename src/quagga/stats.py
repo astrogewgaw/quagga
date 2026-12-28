@@ -51,12 +51,21 @@ __all__ = [
 
 #: Factor converting a MAD to the standard deviation of Gaussian data.
 MAD_TO_STD = 1.482602218505602
-#: Factor converting an IQR to the standard deviation of Gaussian data (1/1.349).
+#: Factor converting an IQR to the standard deviation of Gaussian data.
 IQR_TO_STD = 1.0 / 1.3489795003921634
 
 
 class Moments(NamedTuple):
-    """Per-lane moments: ``n`` = number of valid samples."""
+    """Per-lane moments of the valid samples.
+
+    Attributes:
+        n: The number of valid samples.
+        mean: The mean.
+        var: The variance.
+        skew: The skewness.
+        kurt: The excess kurtosis.
+        lag1: The lag-1 autocorrelation.
+    """
 
     n: np.ndarray
     mean: np.ndarray
@@ -74,30 +83,52 @@ def moments(
     ddof: float = 0.0,
     nthreads: int | None = None,
 ) -> Moments:
-    """Count, mean, variance, skewness, excess kurtosis and lag-1
-    autocorrelation of valid samples.
+    """Computes the moments and lag-1 autocorrelation of valid samples.
 
     Skewness and kurtosis are the biased estimators (``scipy.stats.skew`` /
-    ``kurtosis`` with ``bias=True``); ``ddof`` applies to the variance only.
-    ``lag1`` is the mean of (x_i - mu)(x_{i-1} - mu) over valid consecutive
-    pairs, divided by the (ddof=0) variance. Zero-variance lanes give NaN
-    skew/kurt/lag1; lanes without valid samples give NaN.
+    ``kurtosis`` with ``bias=True``). lag1 is the mean of (x_i - mu)(x_{i-1} -
+    mu) over valid consecutive pairs, divided by the (ddof=0) variance.
 
-    Results are identical for any ``nthreads``.
+    Args:
+        data: A (nchans, nsamples) array.
+        axis: The axis to reduce: -1, 1 or "time"; 0 or "freq".
+        mask: Samples to ignore (True = bad), or None.
+        ddof: The delta degrees of freedom of the variance.
+        nthreads: The number of threads; None uses the OpenMP default.
+
+    Returns:
+        The :class:`Moments`. Lanes with zero variance have NaN skew, kurt and
+        lag1; lanes without valid samples are NaN.
     """
     x = as_dynspec(data)
     m = as_mask(mask, x.shape)
     return Moments(
-        *_core.moments(x, m, norm_axis(axis), float(ddof), norm_threads(nthreads))
+        *_core.moments(
+            x, m, norm_axis(axis), float(ddof), norm_threads(nthreads)
+        )
     )
 
 
 def quantile(
     data, q, axis: int | str = -1, *, mask=None, nthreads: int | None = None
 ) -> np.ndarray:
-    """Quantile(s) of valid samples with linear interpolation (numpy's
-    default method). A scalar ``q`` gives a 1-D result; a sequence gives
-    shape ``(len(q), nlanes)``."""
+    """Computes quantiles of valid samples with linear interpolation.
+
+    This is NumPy's default method.
+
+    Args:
+        data: A (nchans, nsamples) array.
+        q: A quantile in [0, 1], or a sequence of them.
+        axis: The axis to reduce: -1, 1 or "time"; 0 or "freq".
+        mask: Samples to ignore (True = bad), or None.
+        nthreads: The number of threads; None uses the OpenMP default.
+
+    Returns:
+        A 1-D array for a scalar q, else an array of shape (len(q), nlanes).
+
+    Raises:
+        ValueError: If a quantile is outside [0, 1].
+    """
     x = as_dynspec(data)
     m = as_mask(mask, x.shape)
     scalar = np.ndim(q) == 0
@@ -106,7 +137,11 @@ def quantile(
         raise ValueError("quantiles must be in [0, 1]")
     order = np.argsort(qs, kind="stable")
     out_sorted = _core.quantiles(
-        x, m, norm_axis(axis), np.ascontiguousarray(qs[order]), norm_threads(nthreads)
+        x,
+        m,
+        norm_axis(axis),
+        np.ascontiguousarray(qs[order]),
+        norm_threads(nthreads),
     )
     out = np.empty_like(out_sorted)
     out[order] = out_sorted
@@ -116,7 +151,17 @@ def quantile(
 def median(
     data, axis: int | str = -1, *, mask=None, nthreads: int | None = None
 ) -> np.ndarray:
-    """Median of valid samples (even counts average the two middle values)."""
+    """Computes the median of valid samples.
+
+    Args:
+        data: A (nchans, nsamples) array.
+        axis: The axis to reduce: -1, 1 or "time"; 0 or "freq".
+        mask: Samples to ignore (True = bad), or None.
+        nthreads: The number of threads; None uses the OpenMP default.
+
+    Returns:
+        A 1-D array. Even counts average the two middle values.
+    """
     return quantile(data, 0.5, axis, mask=mask, nthreads=nthreads)
 
 
@@ -129,11 +174,22 @@ def mad(
     return_median: bool = False,
     nthreads: int | None = None,
 ):
-    """Median absolute deviation ``median(|x - median(x)|) * scale``.
+    """Computes the median absolute deviation, ``median(|x - median(x)|)``.
 
-    ``scale="normal"`` multiplies by :data:`MAD_TO_STD` (as
-    ``scipy.stats.median_abs_deviation(scale="normal")``). With
-    ``return_median`` also returns the medians.
+    Args:
+        data: A (nchans, nsamples) array.
+        axis: The axis to reduce: -1, 1 or "time"; 0 or "freq".
+        mask: Samples to ignore (True = bad), or None.
+        scale: A factor to multiply by; "normal" is :data:`MAD_TO_STD`, as in
+            ``scipy.stats.median_abs_deviation``.
+        return_median: Also return the medians.
+        nthreads: The number of threads; None uses the OpenMP default.
+
+    Returns:
+        A 1-D array, or with return_median the tuple (MAD, median).
+
+    Raises:
+        ValueError: If scale is a string other than "normal".
     """
     if isinstance(scale, str):
         if scale != "normal":
@@ -141,7 +197,9 @@ def mad(
         scale = MAD_TO_STD
     x = as_dynspec(data)
     m = as_mask(mask, x.shape)
-    out, center = _core.mad(x, m, norm_axis(axis), float(scale), norm_threads(nthreads))
+    out, center = _core.mad(
+        x, m, norm_axis(axis), float(scale), norm_threads(nthreads)
+    )
     return (out, center) if return_median else out
 
 
@@ -153,8 +211,21 @@ def iqr(
     scale: float | str = 1.0,
     nthreads: int | None = None,
 ) -> np.ndarray:
-    """Interquartile range (q75 - q25) * scale; ``scale="normal"`` uses
-    :data:`IQR_TO_STD`."""
+    """Computes the interquartile range, q75 - q25.
+
+    Args:
+        data: A (nchans, nsamples) array.
+        axis: The axis to reduce: -1, 1 or "time"; 0 or "freq".
+        mask: Samples to ignore (True = bad), or None.
+        scale: A factor to multiply by; "normal" is :data:`IQR_TO_STD`.
+        nthreads: The number of threads; None uses the OpenMP default.
+
+    Returns:
+        A 1-D array.
+
+    Raises:
+        ValueError: If scale is a string other than "normal".
+    """
     if isinstance(scale, str):
         if scale != "normal":
             raise ValueError("scale must be a number or 'normal'")
@@ -173,16 +244,28 @@ def running_median(
     mask=None,
     nthreads: int | None = None,
 ) -> np.ndarray:
-    """Sliding-window median (float32), ignoring NaN/flagged samples.
+    """Computes a sliding-window median of valid samples.
 
-    Output ``i`` uses inputs ``i - window//2 ... i - window//2 + window - 1``;
-    out-of-range inputs follow ``mode`` (scipy.ndimage names: reflect,
-    mirror, nearest, constant, wrap). For odd windows without NaNs this equals
-    ``scipy.ndimage.median_filter`` along the axis. For even windows (or an
-    even number of valid samples) the median is the mean of the two middle
-    values, as ``numpy.median``; ``ndimage.median_filter`` takes the upper
-    one instead. ``mode="constant", cval=nan`` gives windows truncated at the
-    ends. uint8 data uses an O(1) histogram algorithm.
+    Output ``i`` uses inputs ``i - window//2 ... i - window//2 + window - 1``.
+    For odd windows without NaNs this equals ``scipy.ndimage.median_filter``
+    along the axis. For even windows (or an even number of valid samples) the
+    median is the mean of the two middle values, as ``numpy.median``;
+    ``median_filter`` takes the upper one instead. uint8 data uses an O(1)
+    histogram algorithm.
+
+    Args:
+        data: A (nchans, nsamples) array.
+        window: The window length.
+        axis: The axis to slide along: -1, 1 or "time"; 0 or "freq".
+        mode: How to extend the edges, as in scipy.ndimage: "reflect", "mirror",
+            "nearest", "constant" or "wrap".
+        cval: The value outside the array for "constant". NaN truncates windows
+            at the ends.
+        mask: Samples to ignore (True = bad), or None.
+        nthreads: The number of threads; None uses the OpenMP default.
+
+    Returns:
+        A float32 array of the same shape as data; empty windows give NaN.
     """
     x = as_dynspec(data)
     m = as_mask(mask, x.shape)
@@ -207,8 +290,22 @@ def running_mean(
     mask=None,
     nthreads: int | None = None,
 ) -> np.ndarray:
-    """Sliding-window mean (float32) of valid samples; empty windows give NaN.
-    Window placement and modes as :func:`running_median`."""
+    """Computes a sliding-window mean of valid samples.
+
+    Windows are placed as in :func:`running_median`.
+
+    Args:
+        data: A (nchans, nsamples) array.
+        window: The window length.
+        axis: The axis to slide along: -1, 1 or "time"; 0 or "freq".
+        mode: How to extend the edges; see :func:`running_median`.
+        cval: The value outside the array for "constant".
+        mask: Samples to ignore (True = bad), or None.
+        nthreads: The number of threads; None uses the OpenMP default.
+
+    Returns:
+        A float32 array of the same shape as data; empty windows give NaN.
+    """
     x = as_dynspec(data)
     m = as_mask(mask, x.shape)
     return _core.running_mean(
@@ -231,14 +328,35 @@ def correlate1d(
     cval: float = 0.0,
     nthreads: int | None = None,
 ) -> np.ndarray:
-    """Correlate with 1-D ``weights`` along an axis (float32), as
-    ``scipy.ndimage.correlate1d`` (origin 0). NaNs propagate."""
+    """Correlates with 1-D weights along an axis.
+
+    As ``scipy.ndimage.correlate1d`` (origin 0). NaNs propagate.
+
+    Args:
+        data: A (nchans, nsamples) array.
+        weights: The 1-D weights.
+        axis: The axis to slide along: -1, 1 or "time"; 0 or "freq".
+        mode: How to extend the edges; see :func:`running_median`.
+        cval: The value outside the array for "constant".
+        nthreads: The number of threads; None uses the OpenMP default.
+
+    Returns:
+        A float32 array of the same shape as data.
+
+    Raises:
+        ValueError: If weights is empty.
+    """
     x = as_dynspec(data)
     w = np.ascontiguousarray(np.asarray(weights, dtype=np.float32).ravel())
     if w.size == 0:
         raise ValueError("weights must not be empty")
     return _core.correlate1d(
-        x, norm_axis(axis), w, norm_mode(mode), float(cval), norm_threads(nthreads)
+        x,
+        norm_axis(axis),
+        w,
+        norm_mode(mode),
+        float(cval),
+        norm_threads(nthreads),
     )
 
 
@@ -250,26 +368,51 @@ def masked_correlate1d(
     mask=None,
     nthreads: int | None = None,
 ) -> np.ndarray:
-    """Normalised (masked) correlation along an axis (float32).
+    """Correlates over valid samples only, normalised by their weights.
 
     ``out[i] = sum_k w[k] v x[i - h + k] / sum_k w[k] v`` with ``h =
     len(weights) // 2`` and ``v`` = 1 for valid inputs (inside the array, not
-    NaN, not flagged) and 0 otherwise, i.e. flagged samples and the array
-    edges are excluded rather than padded. Outputs whose own sample is
-    invalid (or whose valid weights sum to 0) are NaN.
+    NaN, not flagged) and 0 otherwise. Flagged samples and the array edges are
+    thus excluded rather than padded.
+
+    Args:
+        data: A (nchans, nsamples) array.
+        weights: The 1-D weights.
+        axis: The axis to slide along: -1, 1 or "time"; 0 or "freq".
+        mask: Samples to ignore (True = bad), or None.
+        nthreads: The number of threads; None uses the OpenMP default.
+
+    Returns:
+        A float32 array of the same shape as data. Outputs whose own sample is
+        invalid, or whose valid weights sum to 0, are NaN.
+
+    Raises:
+        ValueError: If weights is empty.
     """
     x = as_dynspec(data)
     m = as_mask(mask, x.shape)
     w = np.ascontiguousarray(np.asarray(weights, dtype=np.float32).ravel())
     if w.size == 0:
         raise ValueError("weights must not be empty")
-    return _core.masked_correlate1d(x, m, norm_axis(axis), w, norm_threads(nthreads))
+    return _core.masked_correlate1d(
+        x, m, norm_axis(axis), w, norm_threads(nthreads)
+    )
 
 
 def gaussian_kernel(sigma: float, size: int | None = None) -> np.ndarray:
-    """Unnormalised Gaussian weights ``exp(-t^2 / (2 sigma^2))`` at integer
-    offsets ``t = -(size // 2) ... size // 2`` (so ``2 * (size // 2) + 1``
-    taps, as SEEK). ``size=None`` uses ``2 * ceil(4 sigma) + 1``."""
+    """Returns unnormalised Gaussian weights, ``exp(-t^2 / (2 sigma^2))``.
+
+    Args:
+        sigma: The standard deviation in samples.
+        size: The kernel length; None uses ``2 * ceil(4 sigma) + 1``.
+
+    Returns:
+        The weights at integer offsets ``t = -(size // 2) ... size // 2``, so
+        ``2 * (size // 2) + 1`` of them (as SEEK).
+
+    Raises:
+        ValueError: If sigma is not positive.
+    """
     if sigma <= 0:
         raise ValueError("sigma must be positive")
     if size is None:
@@ -288,17 +431,28 @@ def gaussian_filter(
     restore_masked: bool = True,
     nthreads: int | None = None,
 ) -> np.ndarray:
-    """Separable Gaussian smoothing that ignores flagged/NaN samples (float32).
+    """Smooths with a separable Gaussian that ignores invalid samples.
 
-    ``sigma = (sigma_freq, sigma_time)`` in channels and samples (a scalar
-    applies to both). Smooths along time, then across channels, with
-    :func:`masked_correlate1d` (normalised convolution; edges excluded). A
-    sigma of 0 skips that axis. ``size`` gives the kernel lengths in the same
-    order (see :func:`gaussian_kernel`).
+    Smooths along time, then across channels, with :func:`masked_correlate1d`
+    (normalised convolution; edges excluded). This is the background estimate of
+    SEEK (Akeret et al. 2017).
 
-    With ``restore_masked`` (default) flagged samples keep their input values;
-    otherwise they are NaN. (This is the background estimate of SEEK, Akeret
-    et al. 2017.)
+    Args:
+        data: A (nchans, nsamples) array.
+        sigma: The tuple (sigma_freq, sigma_time) in channels and samples, or
+            one value for both. A sigma of 0 skips that axis.
+        size: The kernel lengths, in the same order; see
+            :func:`gaussian_kernel`.
+        mask: Samples to ignore (True = bad), or None.
+        restore_masked: Give flagged samples their input values, rather than
+            NaN.
+        nthreads: The number of threads; None uses the OpenMP default.
+
+    Returns:
+        A float32 array of the same shape as data.
+
+    Raises:
+        ValueError: If a sigma is negative.
     """
     x = as_dynspec(data)
     m = as_mask(mask, x.shape)
@@ -318,7 +472,9 @@ def gaussian_filter(
         if sig[axis] == 0:
             continue
         w = gaussian_kernel(sig[axis], sizes[axis]).astype(np.float32)
-        out = _core.masked_correlate1d(out, None, axis, np.ascontiguousarray(w), nt)
+        out = _core.masked_correlate1d(
+            out, None, axis, np.ascontiguousarray(w), nt
+        )
     if restore_masked:
         bad = np.isnan(out)
         out[bad] = x[bad]
@@ -332,14 +488,27 @@ def savgol_coeffs(
     delta: float = 1.0,
     pos: int | None = None,
 ) -> np.ndarray:
-    """Savitzky–Golay correlation weights, as
-    ``scipy.signal.savgol_coeffs(window, polyorder, deriv, delta, pos,
+    """Returns Savitzky-Golay correlation weights.
+
+    As ``scipy.signal.savgol_coeffs(window, polyorder, deriv, delta, pos,
     use="dot")``.
 
-    The fit is evaluated at window offset ``pos`` (default ``window // 2``,
-    the sample the filter output is placed at); for odd windows this is
-    scipy's default, for even windows scipy defaults to the half-sample
-    centre instead."""
+    Args:
+        window: The window length.
+        polyorder: The order of the polynomial; less than window.
+        deriv: The order of the derivative to evaluate.
+        delta: The sample spacing, for derivatives.
+        pos: The window offset at which the fit is evaluated. The default is
+            ``window // 2``, the sample the filter output is placed at. For odd
+            windows this is scipy's default; for even windows scipy uses the
+            half-sample centre instead.
+
+    Returns:
+        A float64 array of window weights.
+
+    Raises:
+        ValueError: If window, polyorder, deriv or pos is out of range.
+    """
     p = -1 if pos is None else int(pos)
     if pos is not None and not 0 <= p < window:
         raise ValueError(f"pos must be in [0, window); got {pos}")
@@ -360,17 +529,35 @@ def savgol_filter(
     cval: float = 0.0,
     nthreads: int | None = None,
 ) -> np.ndarray:
-    """Savitzky–Golay filter (float32).
+    """Applies a Savitzky-Golay filter.
 
-    Matches ``scipy.signal.savgol_filter`` (odd windows) for the ``mirror``,
-    ``nearest``, ``constant``, ``wrap`` and ``interp`` modes. ``interp`` (scipy's
-    default) fits the polynomial to the first/last ``window`` samples and
-    evaluates it at the edge positions; it needs ``window <=`` the lane length.
-    Default here is ``"mirror"``.
+    Matches ``scipy.signal.savgol_filter`` for odd windows.
+
+    Args:
+        data: A (nchans, nsamples) array.
+        window: The window length.
+        polyorder: The order of the polynomial; less than window.
+        axis: The axis to slide along: -1, 1 or "time"; 0 or "freq".
+        deriv: The order of the derivative to compute.
+        delta: The sample spacing, for derivatives.
+        mode: How to extend the edges: "mirror", "nearest", "constant", "wrap",
+            or "interp" (scipy's default), which evaluates a polynomial fitted
+            to the first and last window samples and needs ``window <=`` the
+            lane length.
+        cval: The value outside the array for "constant".
+        nthreads: The number of threads; None uses the OpenMP default.
+
+    Returns:
+        A float32 array of the same shape as data.
+
+    Raises:
+        ValueError: If window, polyorder, deriv or mode is invalid.
     """
     w = savgol_coeffs(window, polyorder, deriv, delta)
     if mode != "interp":
-        return correlate1d(data, w, axis, mode=mode, cval=cval, nthreads=nthreads)
+        return correlate1d(
+            data, w, axis, mode=mode, cval=cval, nthreads=nthreads
+        )
     ax = norm_axis(axis)
     out = correlate1d(data, w, ax, mode="nearest", nthreads=nthreads)
     n = out.shape[ax]
@@ -418,11 +605,22 @@ def decimate(
     remainder: str = "drop",
     nthreads: int | None = None,
 ) -> np.ndarray:
-    """Reduce ``factor`` consecutive samples (or channels, ``axis=0``) by
-    mean or sum (float32).
+    """Reduces blocks of consecutive samples or channels by mean or sum.
 
-    ``remainder="drop"`` discards a trailing incomplete block;
-    ``"partial"`` reduces it over the samples it has. NaNs propagate.
+    Args:
+        data: A (nchans, nsamples) array. NaNs propagate.
+        factor: The number of samples (or channels) per block.
+        axis: The axis to reduce: -1, 1 or "time"; 0 or "freq".
+        op: "mean" or "sum".
+        remainder: "drop" discards a trailing incomplete block; "partial"
+            reduces it over the samples it has.
+        nthreads: The number of threads; None uses the OpenMP default.
+
+    Returns:
+        A float32 array.
+
+    Raises:
+        ValueError: If factor, op or remainder is invalid.
     """
     if op not in ("mean", "sum"):
         raise ValueError("op must be 'mean' or 'sum'")
@@ -442,19 +640,40 @@ def decimate(
 def _fft_input(data) -> np.ndarray:
     x = np.asarray(data)
     if x.ndim != 2:
-        raise ValueError(f"data must be 2-D (nchans, nsamples); got shape {x.shape}")
+        raise ValueError(
+            f"data must be 2-D (nchans, nsamples); got shape {x.shape}"
+        )
     if x.dtype not in (np.uint8, np.uint16, np.float32, np.float64):
-        x = x.astype(np.float64 if np.issubdtype(x.dtype, np.floating) else np.float32)
+        x = x.astype(
+            np.float64 if np.issubdtype(x.dtype, np.floating) else np.float32
+        )
     return np.ascontiguousarray(x)
 
 
 def rfft(
-    data, axis: int | str = -1, *, double: bool = False, nthreads: int | None = None
+    data,
+    axis: int | str = -1,
+    *,
+    double: bool = False,
+    nthreads: int | None = None,
 ) -> np.ndarray:
-    """Real FFT of every channel's time series (``axis=-1``) or of every
-    spectrum (``axis=0``), as ``numpy.fft.rfft`` (pocketfft, multithreaded).
-    Returns complex64, or complex128 with ``double`` (default for float64
-    input)."""
+    """Computes the real FFT of every lane.
+
+    As ``numpy.fft.rfft``, with multithreaded pocketfft.
+
+    Args:
+        data: A (nchans, nsamples) array.
+        axis: -1, 1 or "time" for every channel's time series; 0 or "freq" for
+            every spectrum.
+        double: Compute in double precision; always so for float64 input.
+        nthreads: The number of threads; None uses the OpenMP default.
+
+    Returns:
+        A complex64 array, or complex128 in double precision.
+
+    Raises:
+        ValueError: If data is not 2-D.
+    """
     x = _fft_input(data)
     dbl = double or x.dtype == np.float64
     f = _core.rfft64 if dbl else _core.rfft32
@@ -464,10 +683,23 @@ def rfft(
 def irfft(
     spectrum, n: int, axis: int | str = -1, *, nthreads: int | None = None
 ) -> np.ndarray:
-    """Inverse of :func:`rfft` with ``n`` real outputs along ``axis``
-    (``numpy.fft.irfft(spectrum, n, axis)``; extra coefficients are ignored,
-    missing ones are taken as zero). float32 for complex64 input, float64
-    for complex128."""
+    """Computes the inverse of :func:`rfft`.
+
+    As ``numpy.fft.irfft(spectrum, n, axis)``.
+
+    Args:
+        spectrum: A 2-D complex array. Extra coefficients are ignored and
+            missing ones are taken as zero.
+        n: The number of real outputs along axis.
+        axis: The transformed axis; see :func:`rfft`.
+        nthreads: The number of threads; None uses the OpenMP default.
+
+    Returns:
+        A float32 array for complex64 input, or float64 for complex128.
+
+    Raises:
+        ValueError: If spectrum is not 2-D or n is not positive.
+    """
     f = np.asarray(spectrum)
     if f.ndim != 2:
         raise ValueError(f"spectrum must be 2-D; got shape {f.shape}")
@@ -484,7 +716,7 @@ def irfft(
 
 
 def next_fast_len(n: int) -> int:
-    """Smallest ``2^a 3^b 5^c >= n`` (a fast FFT length)."""
+    """Returns the smallest ``2^a 3^b 5^c >= n``, a fast FFT length."""
     n = int(n)
     if n <= 1:
         return 1
@@ -503,9 +735,17 @@ def next_fast_len(n: int) -> int:
 
 
 def subband_limits(nchans: int, chans_per_subband: int) -> np.ndarray:
-    """Edges ``[0, ..., nchans]`` of ``nchans // chans_per_subband`` subbands
-    of near-equal size (the first ``nchans % nsub`` one channel wider); one
-    subband if ``chans_per_subband > nchans``."""
+    """Splits channels into subbands of nearly equal size.
+
+    Args:
+        nchans: The number of channels.
+        chans_per_subband: The approximate number of channels per subband. There
+            are ``nchans // chans_per_subband`` subbands, but at least one.
+
+    Returns:
+        The edges ``[0, ..., nchans]``, an int64 array. The first
+        ``nchans % nsub`` subbands are one channel wider.
+    """
     n = int(nchans)
     c = norm_window(chans_per_subband, name="chans_per_subband")
     nsub = max(n // c, 1)

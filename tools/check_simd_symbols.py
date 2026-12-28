@@ -29,6 +29,7 @@ OBJ_RE = re.compile(r"_(" + "|".join(ARCH_TOKENS) + r")\.cpp\.o(bj)?$")
 
 
 def weak_symbols(obj: pathlib.Path) -> list[str]:
+    """Returns the demangled weak symbols of an object file."""
     out = subprocess.run(
         ["nm", "-C", str(obj)], check=True, capture_output=True, text=True
     ).stdout
@@ -41,6 +42,7 @@ def weak_symbols(obj: pathlib.Path) -> list[str]:
 
 
 def main() -> int:
+    """Checks every per-target object; returns the exit status."""
     if len(sys.argv) != 2:
         print(__doc__)
         return 2
@@ -57,7 +59,9 @@ def main() -> int:
         token = ARCH_TOKENS[arch]
         for sym in weak_symbols(obj):
             if token not in sym:
-                print(f"{obj.name}: shared weak symbol not tied to {token}: {sym}")
+                print(
+                    f"{obj.name}: shared weak symbol not tied to {token}: {sym}"
+                )
                 bad += 1
     print(f"checked {len(objs)} objects, {bad} problem(s)")
     return 1 if bad else 0

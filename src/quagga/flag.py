@@ -79,7 +79,7 @@ def _prepare(data, mask):
 
 
 def _new(flags: np.ndarray, m, shape) -> np.ndarray:
-    """Materialise ``flags`` (broadcastable to ``shape``) minus the input mask."""
+    """Expands flags to the given shape and removes the input mask from them."""
     out = np.empty(shape, dtype=np.bool_)
     out[...] = flags
     if m is not None:
@@ -88,12 +88,15 @@ def _new(flags: np.ndarray, m, shape) -> np.ndarray:
 
 
 def _robust(v: np.ndarray, method: str = "mad") -> tuple[float, float]:
-    """Robust (centre, rms) of the finite values of ``v``.
+    """Returns the robust (centre, rms) of the finite values of v.
 
-    ``"mad"``: median and normal-scaled MAD. ``"histogram"`` (after GPTool,
-    A. Chowdhury): bins of width ``4 rms_mad / n**(1/3)``; centre = middle of
-    the modal bin; rms = width of the region around the mode where counts
-    are at least half the peak, divided by 2.355 (Gaussian FWHM)."""
+    ``"mad"``
+        The median and normal-scaled MAD.
+    ``"histogram"`` (after GPTool, A. Chowdhury)
+        Bins of width ``4 rms_mad / n**(1/3)``. The centre is the middle of the
+        modal bin; the rms is the width of the region around the mode where
+        counts are at least half the peak, divided by 2.355 (Gaussian FWHM).
+    """
     v = np.asarray(v, dtype=np.float64).ravel()
     v = v[np.isfinite(v)]
     if v.size == 0:
@@ -102,7 +105,9 @@ def _robust(v: np.ndarray, method: str = "mad") -> tuple[float, float]:
     rms = float(np.median(np.abs(v - med)) * stats.MAD_TO_STD)
     if method == "mad" or not rms > 0:
         if method not in ("mad", "histogram"):
-            raise ValueError(f"method must be 'mad' or 'histogram'; got {method!r}")
+            raise ValueError(
+                f"method must be 'mad' or 'histogram'; got {method!r}"
+            )
         return (med, rms)
     if method != "histogram":
         raise ValueError(f"method must be 'mad' or 'histogram'; got {method!r}")
@@ -110,7 +115,8 @@ def _robust(v: np.ndarray, method: str = "mad") -> tuple[float, float]:
     lo = float(v.min())
     nbins = int((float(v.max()) - lo) / width) + 1
     hist = np.bincount(
-        np.minimum(((v - lo) / width).astype(np.int64), nbins - 1), minlength=nbins
+        np.minimum(((v - lo) / width).astype(np.int64), nbins - 1),
+        minlength=nbins,
     )
     mode = int(np.argmax(hist))
     half = hist[mode] / 2.0
@@ -120,18 +126,20 @@ def _robust(v: np.ndarray, method: str = "mad") -> tuple[float, float]:
     left = mode
     while left - 1 >= 0 and hist[left - 1] >= half:
         left -= 1
-    return (lo + (mode + 0.5) * width, (right - left + 2) * width / 2.3548200450309493)
+    return (
+        lo + (mode + 0.5) * width,
+        (right - left + 2) * width / 2.3548200450309493,
+    )
 
 
 def _subsample(r: np.ndarray, target: int = 1 << 21) -> np.ndarray:
-    """Every k-th sample along time (k chosen so at most ~``target`` remain);
-    deterministic."""
+    """Returns every k-th sample along time, about target samples in all."""
     step = max(1, r.size // target)
     return r[:, ::step] if step > 1 and r.shape[1] >= step else r
 
 
 def _outliers(dev: np.ndarray, cut, side: str) -> np.ndarray:
-    """dev beyond cut on the requested side (NaN dev: False)."""
+    """Returns where dev is beyond cut on the requested side (NaN: False)."""
     with np.errstate(invalid="ignore"):
         if side == "both":
             return np.abs(dev) > cut
@@ -141,8 +149,10 @@ def _outliers(dev: np.ndarray, cut, side: str) -> np.ndarray:
 
 
 def _blocks(nsamples: int, frame: int | None) -> np.ndarray:
-    """Block edges along time: blocks of ``frame`` samples; a trailing
-    remainder shorter than ``frame / 2`` joins the last block."""
+    """Returns the edges of blocks of frame samples along time.
+
+    A trailing remainder shorter than ``frame / 2`` joins the last block.
+    """
     if frame is None:
         return np.array([0, nsamples], dtype=np.int64)
     f = norm_window(frame, name="frame")
@@ -158,9 +168,11 @@ def _blocks(nsamples: int, frame: int | None) -> np.ndarray:
 
 
 def _per_block(x, m, edges, fn) -> list:
-    """Apply ``fn(xb, mb)`` (per-row results) to every time block; equal
-    blocks are processed together as one (nchans * nblocks, frame) array.
-    Returns a list (one entry per output of fn) of (nblocks, nchans) arrays."""
+    """Applies fn(xb, mb), which gives per-row results, to every time block.
+
+    Equal blocks are processed together as one (nchans * nblocks, frame) array.
+    Returns a list of (nblocks, nchans) arrays, one per output of fn.
+    """
     nr = x.shape[0]
     widths = np.diff(edges)
     nb = len(widths)
@@ -183,19 +195,19 @@ def _per_block(x, m, edges, fn) -> list:
         res = res if isinstance(res, tuple) else (res,)
         if outs is None:
             outs = [np.empty((nb, nr)) for _ in res]
-        for o, r in zip(outs, res):
+        for o, r in zip(outs, res, strict=True):
             o[b0:b1] = np.asarray(r, dtype=np.float64).reshape(nr, nblk).T
     return outs
 
 
 def _expand(block_flags: np.ndarray, edges: np.ndarray) -> np.ndarray:
-    """(nblocks, nchans) -> (nchans, nsamples)."""
+    """Expands (nblocks, nchans) flags to (nchans, nsamples)."""
     return np.repeat(block_flags.T, np.diff(edges), axis=1)
 
 
 # ------------------------------------------------------ per-channel stats
 def _skew_z(skew, n):
-    """D'Agostino z-score of the biased sample skewness (scipy skewtest)."""
+    """Returns D'Agostino's z-score of the biased skewness (scipy skewtest)."""
     b2 = np.asarray(skew, dtype=np.float64)
     n = np.asarray(n, dtype=np.float64)
     with np.errstate(all="ignore"):
@@ -216,13 +228,21 @@ def _skew_z(skew, n):
 
 
 def _kurtosis_z(kurt, n):
-    """Anscombe & Glynn z-score of the biased excess kurtosis (scipy
-    kurtosistest)."""
+    """Returns the z-score of the biased excess kurtosis.
+
+    After Anscombe & Glynn, as ``scipy.stats.kurtosistest``.
+    """
     b2 = np.asarray(kurt, dtype=np.float64) + 3.0
     n = np.asarray(n, dtype=np.float64)
     with np.errstate(all="ignore"):
         e = 3.0 * (n - 1) / (n + 1)
-        varb2 = 24.0 * n * (n - 2) * (n - 3) / ((n + 1) * (n + 1.0) * (n + 3) * (n + 5))
+        varb2 = (
+            24.0
+            * n
+            * (n - 2)
+            * (n - 3)
+            / ((n + 1) * (n + 1.0) * (n + 3) * (n + 5))
+        )
         xx = (b2 - e) / np.sqrt(varb2)
         sb1 = (
             6.0
@@ -234,14 +254,16 @@ def _kurtosis_z(kurt, n):
         term1 = 1 - 2 / (9.0 * a)
         denom = 1 + xx * np.sqrt(2 / (a - 4.0))
         term2 = np.sign(denom) * np.where(
-            denom == 0.0, np.nan, np.power((1 - 2.0 / a) / np.abs(denom), 1 / 3.0)
+            denom == 0.0,
+            np.nan,
+            np.power((1 - 2.0 / a) / np.abs(denom), 1 / 3.0),
         )
         z = (term1 - term2) / np.sqrt(2 / (9.0 * a))
     return np.where(n < 5, np.nan, z)
 
 
 def _entropy(x: np.ndarray, m) -> np.ndarray:
-    """Shannon entropy (nats) of the distribution of values in each row."""
+    """Returns the Shannon entropy (nats) of the values in each row."""
     nr = x.shape[0]
     if m is None and x.dtype == np.uint8:
         counts = np.zeros((nr, 256), dtype=np.int64)
@@ -294,7 +316,9 @@ def _row_stat(name, x, m, nthreads) -> np.ndarray:
     if name == "lag1":
         return mo.lag1
     if name == "dagostino":
-        return np.sqrt(_skew_z(mo.skew, mo.n) ** 2 + _kurtosis_z(mo.kurt, mo.n) ** 2)
+        return np.sqrt(
+            _skew_z(mo.skew, mo.n) ** 2 + _kurtosis_z(mo.kurt, mo.n) ** 2
+        )
     if name == "jarque_bera":
         return np.sqrt(mo.n / 6.0 * (mo.skew**2 + mo.kurt**2 / 4.0))
     raise ValueError(
@@ -320,48 +344,62 @@ def channels(
     mask=None,
     nthreads: int | None = None,
 ) -> np.ndarray:
-    """Flag channels whose statistic stands out from the rest of the band.
+    """Flags channels whose statistic stands out from the rest of the band.
 
-    For every channel (or, with ``frame``, every block of ``frame`` samples
-    of every channel) compute ``stat`` over the unflagged samples:
+    For every channel, or every block of a channel, one or more statistics are
+    computed over the unflagged samples:
 
     * level and spread: ``"mean"``, ``"median"``, ``"std"``, ``"mad"`` and
       ``"iqr"`` (both normal-scaled)
-    * shape: ``"skew"``, ``"kurtosis"`` (excess), ``"dagostino"`` (``sqrt``
-      of D'Agostino's K²), ``"jarque_bera"`` (``sqrt`` of the JB statistic)
-      — Gaussianity tests: noise is Gaussian, RFI usually is not
-    * ``"lag1"`` (lag-1 autocorrelation), ``"entropy"`` (Shannon entropy of
+    * shape: ``"skew"``, ``"kurtosis"`` (excess), ``"dagostino"`` (``sqrt`` of
+      D'Agostino's K²) and ``"jarque_bera"`` (``sqrt`` of the JB statistic) —
+      Gaussianity tests: noise is Gaussian, RFI usually is not
+    * ``"lag1"`` (lag-1 autocorrelation) and ``"entropy"`` (Shannon entropy of
       the values)
     * a callable ``f(x, mask) -> (nrows,)`` over the rows of a 2-D block
 
-    Several statistics may be given; a channel is flagged if any of them is
-    an outlier.
-
-    The smooth trend across the band is removed first with ``detrend``, a
-    :mod:`quagga.bandpass` method name (``"median"``: 31-channel running
-    median), a callable ``f(values) -> trend``, or ``None``. Level and spread
-    statistics (mean, median, std, mad, iqr) scale with each channel's gain,
-    so they are divided by a positive trend (``v / trend - 1``); the others
-    have it subtracted. Outliers of the residual are then found with
-    ``method``:
+    The smooth trend across the band is removed first. Level and spread
+    statistics scale with each channel's gain, so they are divided by a positive
+    trend (``v / trend - 1``); the others have it subtracted. Outliers of the
+    residual are then found with one of these methods:
 
     ``"zscore"``
-        more than ``sigma`` normal-scaled MADs from the median of all
-        residuals, on ``side`` (``"both"``, ``"high"`` or ``"low"``).
+        More than sigma normal-scaled MADs from the median of all residuals.
     ``"iqrm"``
-        IQRM (Morello et al. 2022): lagged differences between channels up
-        to ``radius`` apart (default 10% of the channels) vote against
-        outliers at ``sigma`` IQR-scaled deviations; high side only. Robust
+        IQRM (Morello et al. 2022): lagged differences between channels vote
+        against outliers at sigma IQR-scaled deviations; high side only. Robust
         when many neighbouring channels are bad.
 
-    Statistics that are undefined (e.g. skewness of a constant channel) are
-    flagged. Returns the full ``(nchans, nsamples)`` mask.
+    Statistics that are undefined, such as the skewness of a constant channel,
+    are flagged.
 
-    References: V. Morello et al. 2022, MNRAS 511, 1393 (IQRM); R. B.
-    D'Agostino et al. 1990, Am. Stat. 44, 316; C. M. Jarque & A. K. Bera
-    1980, Econ. Lett. 6, 255. After jess ``channel_masks`` and the jess
-    Gaussianity filters (J. Kania), GPTool bandshape flagging, filtool's
-    skewness-kurtosis filter and iqrm_apollo (K. Rajwade).
+    References: V. Morello et al. 2022, MNRAS 511, 1393 (IQRM); R. B. D'Agostino
+    et al. 1990, Am. Stat. 44, 316; C. M. Jarque & A. K. Bera 1980, Econ. Lett.
+    6, 255. After jess ``channel_masks`` and the jess Gaussianity filters (J.
+    Kania), GPTool bandshape flagging, filtool's skewness-kurtosis filter and
+    iqrm_apollo (K. Rajwade).
+
+    Args:
+        data: A (nchans, nsamples) array.
+        stat: A statistic or a sequence of them. A channel is flagged if any of
+            them is an outlier.
+        sigma: The cut on the residual.
+        frame: The number of samples per block; None uses whole channels.
+        method: "zscore" or "iqrm".
+        detrend: How to find the trend: a :mod:`quagga.bandpass` method name
+            ("median" is a 31-channel running median), a callable
+            ``f(values) -> trend``, or None.
+        side: "both", "high" or "low", for "zscore".
+        radius: The largest lag in channels, for "iqrm"; None uses 10% of the
+            channels.
+        mask: Samples to ignore (True = bad), or None.
+        nthreads: The number of threads; None uses the OpenMP default.
+
+    Returns:
+        The new flags, a (nchans, nsamples) mask.
+
+    Raises:
+        ValueError: If stat, method, detrend or side is unknown.
     """
     x, m = _prepare(data, mask)
     side = norm_side(side)
@@ -371,16 +409,22 @@ def channels(
         raise ValueError(f"method must be 'zscore' or 'iqrm'; got {method!r}")
     edges = _blocks(nc, frame)
     values = _per_block(
-        x, m, edges, lambda xb, mb: tuple(_row_stat(n, xb, mb, nthreads) for n in names)
+        x,
+        m,
+        edges,
+        lambda xb, mb: tuple(_row_stat(n, xb, mb, nthreads) for n in names),
     )
     flags = np.zeros((len(edges) - 1, nr), dtype=bool)
-    for name, v in zip(names, values):
+    for name, v in zip(names, values, strict=True):
         bad = ~np.isfinite(v)
         if detrend is not None:
             filled = np.where(bad, np.nan, v)
             if callable(detrend):
                 trend = np.stack(
-                    [np.asarray(detrend(row), dtype=np.float64) for row in filled]
+                    [
+                        np.asarray(detrend(row), dtype=np.float64)
+                        for row in filled
+                    ]
                 )
             else:
                 trend = bandpass.fit(filled, detrend)
@@ -410,15 +454,22 @@ def samples(
     mask=None,
     nthreads: int | None = None,
 ) -> np.ndarray:
-    """Flag outliers in each channel's time series.
-
-    Each channel's baseline is its median (``window=None``) or a running
-    median of ``window`` samples; samples deviating from it by more than
-    ``sigma`` times the channel's normal-scaled MAD of the residual are
-    flagged, on ``side``. With ``frame`` the median and MAD are computed per
-    block of ``frame`` samples.
+    """Flags outliers in each channel's time series.
 
     After the jess MAD/SAD time filters (``mad_time_cutter``, ``sad_time``).
+
+    Args:
+        data: A (nchans, nsamples) array.
+        sigma: The cut, in normal-scaled MADs of the channel's residual.
+        window: The length in samples of the running median used as the
+            channel's baseline; None uses the channel's median.
+        frame: Compute the median and MAD per block of this many samples.
+        side: "both", "high" or "low".
+        mask: Samples to ignore (True = bad), or None.
+        nthreads: The number of threads; None uses the OpenMP default.
+
+    Returns:
+        The new flags, a (nchans, nsamples) mask.
     """
     x, m = _prepare(data, mask)
     side = norm_side(side)
@@ -439,11 +490,16 @@ def samples(
         rm,
         edges,
         lambda xb, mb: stats.mad(
-            xb, 1, mask=mb, scale="normal", return_median=True, nthreads=nthreads
+            xb,
+            1,
+            mask=mb,
+            scale="normal",
+            return_median=True,
+            nthreads=nthreads,
         ),
     )
     out = np.empty(x.shape, dtype=bool)
-    for b, (c0, c1) in enumerate(zip(edges[:-1], edges[1:])):
+    for b, (c0, c1) in enumerate(zip(edges[:-1], edges[1:], strict=True)):
         out[:, c0:c1] = _outliers(
             r[:, c0:c1] - centre[b, :, None].astype(np.float32),
             (float(sigma) * scale[b, :, None]).astype(np.float32),
@@ -465,19 +521,30 @@ def spectra(
     mask=None,
     nthreads: int | None = None,
 ) -> np.ndarray:
-    """Flag outliers within each spectrum, per subband of channels.
+    """Flags outliers within each spectrum, per subband of channels.
 
-    Each channel's median over time is removed (so the bandpass shape does
-    not matter). Then for every time sample and every subband of about
-    ``chans_per_subband`` channels, samples more than ``sigma`` normal-scaled
-    MADs from the subband median are flagged, on ``side``. With ``window``
-    the per-sample medians and MADs are first smoothed along time by a
-    running median of ``window`` samples. Each further iteration recomputes
-    the channel medians without the samples flagged so far.
+    Each channel's median over time is removed, so the bandpass shape does not
+    matter. Then, for every time sample and subband, samples far from the
+    subband median are flagged. This finds narrowband RFI that is bright for
+    part of the time.
 
-    Finds narrowband RFI that is bright for part of the time. After jess
-    ``mad_spectra`` / ``mad_spectra_flat`` (MAD filter of
+    After jess ``mad_spectra`` / ``mad_spectra_flat`` (MAD filter of
     https://github.com/rohinijoshi06/mad-filter-gpu).
+
+    Args:
+        data: A (nchans, nsamples) array.
+        sigma: The cut, in normal-scaled MADs from the subband median.
+        chans_per_subband: The approximate number of channels per subband.
+        window: Smooth the per-sample medians and MADs along time by a running
+            median of this many samples first; None does not.
+        iterations: How often to run. Each further iteration recomputes the
+            channel medians without the samples flagged so far.
+        side: "both", "high" or "low".
+        mask: Samples to ignore (True = bad), or None.
+        nthreads: The number of threads; None uses the OpenMP default.
+
+    Returns:
+        The new flags, a (nchans, nsamples) mask.
     """
     x, m = _prepare(data, mask)
     side = norm_side(side)
@@ -534,18 +601,32 @@ def broadband(
     mask=None,
     nthreads: int | None = None,
 ) -> np.ndarray:
-    """Flag time samples whose zero-DM value (mean over unflagged channels)
-    is an outlier.
+    """Flags time samples whose zero-DM value is an outlier.
 
-    With ``window`` the zero-DM series is first detrended by a running median
-    of ``window`` samples. Centre and rms are robust (``method``: ``"mad"``,
-    or ``"histogram"``: the mode and half-maximum width of the histogram, as
-    GPTool). With ``consecutive=2`` a sample is flagged only if a neighbour
-    also exceeds the cut (fewer false positives). Whole time samples
+    The zero-DM value is the mean over unflagged channels. Whole time samples
     (columns) are flagged.
 
-    After GPTool's time-domain filtering (A. Chowdhury) and filtool's
-    zero-DM patch filter (Y. Men).
+    After GPTool's time-domain filtering (A. Chowdhury) and filtool's zero-DM
+    patch filter (Y. Men).
+
+    Args:
+        data: A (nchans, nsamples) array.
+        sigma: The cut, in robust rms from the centre.
+        window: Detrend the zero-DM series by a running median of this many
+            samples first; None does not.
+        method: How to find the centre and rms: "mad", or "histogram" for the
+            mode and half-maximum width of the histogram, as GPTool.
+        consecutive: With 2, flag a sample only if a neighbour also exceeds the
+            cut (fewer false positives); with 1, always.
+        side: "both", "high" or "low".
+        mask: Samples to ignore (True = bad), or None.
+        nthreads: The number of threads; None uses the OpenMP default.
+
+    Returns:
+        The new flags, a (nchans, nsamples) mask.
+
+    Raises:
+        ValueError: If method, consecutive or side is invalid.
     """
     x, m = _prepare(data, mask)
     side = norm_side(side)
@@ -572,9 +653,20 @@ def broadband(
 
 
 def patches(data, *, mask=None, nthreads: int | None = None) -> np.ndarray:
-    """Flag time samples whose unflagged values are all equal across
-    channels (dropped packets, blanked spectra), plus one sample on each
-    side (after filtool ``Patch``, Y. Men; STRIPE)."""
+    """Flags dropped packets and blanked spectra.
+
+    These are time samples whose unflagged values are all equal across channels.
+    One sample on each side is flagged too. After filtool ``Patch`` (Y. Men) and
+    STRIPE.
+
+    Args:
+        data: A (nchans, nsamples) array.
+        mask: Samples to ignore (True = bad), or None.
+        nthreads: The number of threads; None uses the OpenMP default.
+
+    Returns:
+        The new flags, a (nchans, nsamples) mask.
+    """
     x, m = _prepare(data, mask)
     cols = _core.flat_columns(x, m, norm_threads(nthreads))
     return _new(cols[None, :], m, x.shape)
@@ -592,26 +684,34 @@ def spectral_kurtosis(
     return_values: bool = False,
     nthreads: int | None = None,
 ):
-    """Flag blocks of ``m`` samples whose spectral kurtosis is not that of
-    Gaussian noise (Nita & Gary 2010).
+    """Flags blocks whose spectral kurtosis is not that of Gaussian noise.
 
-    For each channel and block of ``m`` power samples (a short remainder
-    joins the last block), with ``S1``, ``S2`` the sums of ``x`` and ``x²``
-    over the ``M`` unflagged samples::
+    For each channel and block of m power samples (a short remainder joins the
+    last block), with ``S1``, ``S2`` the sums of ``x`` and ``x²`` over the ``M``
+    unflagged samples::
 
         SK = (M n d + 1) / (M - 1) * (M S2 / S1² - 1)
 
-    ``n`` is the number of raw spectra averaged into each sample and ``d``
-    the shape factor (1 for detected power from complex voltages). Noise has
-    ``E[SK] = 1`` and ``Var[SK] = 2 n d (n d + 1) M² / ((M - 1)(M n d + 2)(M
-    n d + 3))``; blocks outside ``1 ± sigma * std`` are flagged (a Gaussian
-    approximation of the SK distribution), as are blocks where SK is
-    undefined. Data must be power (not mean-subtracted).
-
-    With ``return_values`` also returns ``(sk, M)``, each ``(nblocks,
-    nchans)``.
+    Noise has ``E[SK] = 1`` and ``Var[SK] = 2 n d (n d + 1) M² / ((M - 1)(M n d
+    + 2)(M n d + 3))``. Blocks outside ``1 ± sigma * std`` are flagged (a
+    Gaussian approximation of the SK distribution), as are blocks where SK is
+    undefined.
 
     Reference: G. M. Nita & D. E. Gary 2010, MNRAS 406, L60.
+
+    Args:
+        data: A (nchans, nsamples) array of power (not mean-subtracted).
+        m: The number of samples per block.
+        sigma: The cut, in standard deviations of SK.
+        n: The number of raw spectra averaged into each sample.
+        d: The shape factor: 1 for detected power from complex voltages.
+        mask: Samples to ignore (True = bad), or None.
+        return_values: Also return the spectral kurtosis.
+        nthreads: The number of threads; None uses the OpenMP default.
+
+    Returns:
+        The new flags, a (nchans, nsamples) mask, or with return_values the
+        tuple (flags, SK, M), where SK and M have shape (nblocks, nchans).
     """
     x, msk = _prepare(data, mask)
     edges = _blocks(x.shape[1], m)
@@ -626,7 +726,11 @@ def spectral_kurtosis(
         sk = (cnt * nd + 1) / (cnt - 1) * ((var + mean**2) / mean**2 - 1)
         sk = np.where((cnt >= 2) & (mean != 0), sk, np.nan)
         std = np.sqrt(
-            2 * nd * (nd + 1) * cnt**2 / ((cnt - 1) * (cnt * nd + 2) * (cnt * nd + 3))
+            2
+            * nd
+            * (nd + 1)
+            * cnt**2
+            / ((cnt - 1) * (cnt * nd + 2) * (cnt * nd + 3))
         )
         bad = ~(np.abs(sk - 1) <= float(sigma) * std)
     out = _new(_expand(bad, edges), msk, x.shape)
@@ -635,7 +739,9 @@ def spectral_kurtosis(
 
 # ------------------------------------------------------------ SumThreshold
 def _thresholds(chi_1: float, windows: Sequence[int], rho: float) -> np.ndarray:
-    return float(chi_1) / float(rho) ** np.log2(np.asarray(windows, dtype=np.float64))
+    return float(chi_1) / float(rho) ** np.log2(
+        np.asarray(windows, dtype=np.float64)
+    )
 
 
 def _sumthreshold(
@@ -648,11 +754,13 @@ def _sumthreshold(
     absolute: bool,
     nt: int,
 ) -> np.ndarray:
-    """Offringa passes on residual r (NaN = invalid), starting from mask m."""
-    for w, chi in zip(windows, _thresholds(chi_1, windows, rho)):
+    """Runs SumThreshold passes on a residual (NaN = invalid), from mask m."""
+    for w, chi in zip(windows, _thresholds(chi_1, windows, rho), strict=True):
         w = norm_window(w)
         for ax in axes[:1] if w == 1 else axes:
-            m, _ = _core.sumthreshold_pass(r, m, ax, w, float(chi), absolute, nt)
+            m, _ = _core.sumthreshold_pass(
+                r, m, ax, w, float(chi), absolute, nt
+            )
     return m
 
 
@@ -666,7 +774,9 @@ def _background(v, kind, smoothing, m, nthreads) -> np.ndarray:
         )
     if kind == "median":
         sf, st = (
-            (31, 31) if smoothing is None else (int(smoothing[0]), int(smoothing[1]))
+            (31, 31)
+            if smoothing is None
+            else (int(smoothing[0]), int(smoothing[1]))
         )
         b = stats.running_median(
             v, norm_window(st), 1, mode="reflect", mask=m, nthreads=nthreads
@@ -674,7 +784,9 @@ def _background(v, kind, smoothing, m, nthreads) -> np.ndarray:
         return stats.running_median(
             b, norm_window(sf), 0, mode="reflect", nthreads=nthreads
         )
-    raise ValueError(f"background must be 'gaussian', 'median' or None; got {kind!r}")
+    raise ValueError(
+        f"background must be 'gaussian', 'median' or None; got {kind!r}"
+    )
 
 
 def sumthreshold(
@@ -691,31 +803,53 @@ def sumthreshold(
     mask=None,
     nthreads: int | None = None,
 ) -> np.ndarray:
-    """SumThreshold (Offringa et al. 2010) on the residual after background
-    removal.
+    """Runs SumThreshold on the residual after background removal.
 
-    1. Background: ``"gaussian"`` — Gaussian smoothing that ignores flagged
-       samples, ``smoothing = (sigma_freq, sigma_time)`` (default (15, 7.5),
-       as SEEK); ``"median"`` — running medians with window lengths
-       ``smoothing = (chans, samples)`` (default (31, 31)); ``None`` — the
-       data are already a residual.
-    2. Noise: normal-scaled MAD of the unflagged residual (from an evenly
-       strided subsample of at most ~2 million samples).
-    3. For each window length ``M`` in ``windows`` the threshold is
-       ``sigma * noise / rho**log2(M)``; a window of ``M`` samples whose
-       unflagged residuals average beyond it is flagged, along each axis in
-       ``axes`` (default time, then frequency, as AOFlagger). Each pass sees
-       the flags of the previous ones.
-    4. ``iterations`` repeat 1–3 with the background re-estimated without
-       the flags found so far; the thresholds start at twice ``sigma`` and
-       fall to ``sigma`` on the last iteration (as AOFlagger / SEEK).
+    1. Estimate the background and subtract it.
+    2. Measure the noise: the normal-scaled MAD of the unflagged residual (from
+       an evenly strided subsample of at most ~2 million samples).
+    3. For each window length ``M``, the threshold is ``sigma * noise /
+       rho**log2(M)``. A window of ``M`` samples whose unflagged residuals
+       average beyond it is flagged, along each axis. Each pass sees the flags
+       of the previous ones.
+    4. Repeat with the background re-estimated without the flags found so far.
+       The thresholds start at twice sigma and fall to sigma on the last
+       iteration (as AOFlagger / SEEK).
 
-    ``side`` chooses positive (``"high"``), negative (``"low"``) or both
-    excursions.
+    The backgrounds are:
+
+    ``"gaussian"``
+        Gaussian smoothing that ignores flagged samples.
+    ``"median"``
+        Running medians along time, then frequency.
+    ``None``
+        The data are already a residual.
 
     References: A. R. Offringa et al. 2010, MNRAS 405, 155; J. Akeret et al.
-    2017, Astron. Comput. 18, 35 (SEEK). Also covers the jess and dpflgr
-    (D. Price) variants.
+    2017, Astron. Comput. 18, 35 (SEEK). Also covers the jess and dpflgr (D.
+    Price) variants.
+
+    Args:
+        data: A (nchans, nsamples) array.
+        sigma: The threshold for single samples, in units of the noise.
+        windows: The window lengths.
+        rho: How fast the threshold falls with window length.
+        background: "gaussian", "median" or None.
+        smoothing: The scale of the background along (frequency, time): the
+            Gaussian sigmas (default (15, 7.5), as SEEK), or the running median
+            lengths (default (31, 31)).
+        iterations: The number of iterations.
+        axes: The axes to slide windows along, in order (AOFlagger's by
+            default).
+        side: "both", "high" (positive excursions) or "low" (negative ones).
+        mask: Samples to ignore (True = bad), or None.
+        nthreads: The number of threads; None uses the OpenMP default.
+
+    Returns:
+        The new flags, a (nchans, nsamples) mask.
+
+    Raises:
+        ValueError: If background, axes, side or a window is invalid.
     """
     x, m0 = _prepare(data, mask)
     side = norm_side(side)
@@ -752,10 +886,12 @@ def sumthreshold(
 
 
 def _ksigma(values, bins: int = 50) -> float:
-    """Noise level from a least-squares Gaussian fit to the density histogram,
-    centred on the median (the k-sigma criterion of Zeng et al. 2021). The
-    minimum over sigma is bracketed around the MAD estimate and refined by
-    golden-section search."""
+    """Returns the noise level from a Gaussian fit to the density histogram.
+
+    The least-squares fit is centred on the median (the k-sigma criterion of
+    Zeng et al. 2021). The minimum over sigma is bracketed around the MAD
+    estimate and refined by golden-section search.
+    """
     v = np.asarray(values, dtype=np.float64).ravel()
     v = v[np.isfinite(v)]
     if v.size == 0:
@@ -801,30 +937,43 @@ def arpls_st(
     mask=None,
     nthreads: int | None = None,
 ) -> np.ndarray:
-    """ArPLS-SumThreshold (Zeng et al. 2021): band RFI from the bandpass,
-    then blob RFI from the dynamic spectrum.
+    """Runs ArPLS-SumThreshold: finds band RFI, then blob RFI.
 
-    1. Bandpass = mean over time of each channel; baseline = its arPLS fit
-       (``lam``, :func:`quagga.bandpass.arpls`).
-    2. Band RFI: SumThreshold across channels on ``bandpass - baseline``,
-       first threshold ``line_sigma`` times the k-sigma noise level of the
-       residual; those channels are flagged entirely and their bandpass is
-       replaced by the baseline.
-    3. Blob RFI: SumThreshold (time, then frequency) on ``data - bandpass``
-       over the other channels, first threshold ``blob_sigma`` times its
-       k-sigma noise.
+    1. The bandpass is the mean over time of each channel, and the baseline its
+       arPLS fit (:func:`quagga.bandpass.arpls`).
+    2. Band RFI: SumThreshold across channels on ``bandpass - baseline``. Those
+       channels are flagged entirely and their bandpass is replaced by the
+       baseline.
+    3. Blob RFI: SumThreshold (time, then frequency) on ``data - bandpass`` over
+       the other channels.
 
-    Thresholds are one-sided (excess power) and fall as ``rho**log2(M)``
-    with window length ``M``.
+    Thresholds are one-sided (excess power) and fall as ``rho**log2(M)`` with
+    window length ``M``. The first ones are multiples of the k-sigma noise level
+    of each residual.
 
     Reference: Q. Zeng et al. 2021, MNRAS 500, 2969. After jess
     ``sum_threasthold_aprls`` (J. Kania).
+
+    Args:
+        data: A (nchans, nsamples) array.
+        lam: The smoothness of the arPLS baseline.
+        line_sigma: The first threshold for band RFI.
+        blob_sigma: The first threshold for blob RFI.
+        windows: The window lengths.
+        rho: How fast the threshold falls with window length.
+        mask: Samples to ignore (True = bad), or None.
+        nthreads: The number of threads; None uses the OpenMP default.
+
+    Returns:
+        The new flags, a (nchans, nsamples) mask.
     """
     x, m = _prepare(data, mask)
     nt = norm_threads(nthreads)
     bp = stats.moments(x, 1, mask=m, nthreads=nthreads).mean
     ok = np.isfinite(bp)
-    base = bandpass.arpls(np.where(ok, bp, 0.0), lam, mask=~ok, nthreads=nthreads)
+    base = bandpass.arpls(
+        np.where(ok, bp, 0.0), lam, mask=~ok, nthreads=nthreads
+    )
     resid = bp - base
     col = np.ascontiguousarray(np.where(ok, resid, np.nan)[:, None])
     line = _sumthreshold(

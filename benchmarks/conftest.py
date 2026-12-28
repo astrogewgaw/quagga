@@ -26,7 +26,9 @@ def make_block(nchans: int, nsamples: int, dtype, seed: int = 0) -> np.ndarray:
     rng = np.random.default_rng(seed)
     dtype = np.dtype(dtype)
     if dtype.kind == "f":
-        return rng.standard_normal((nchans, nsamples), dtype=np.float32).astype(dtype)
+        return rng.standard_normal((nchans, nsamples), dtype=np.float32).astype(
+            dtype
+        )
     center = (np.iinfo(dtype).max + 1) / 4
     x = rng.normal(center, center / 8, size=(nchans, nsamples))
     return np.clip(np.rint(x), 0, np.iinfo(dtype).max).astype(dtype)
@@ -50,5 +52,6 @@ def pytest_report_header(config):
     info = quagga.build_info()
     return [
         f"quagga {info['version']}  {info['compiler']}",
-        f"openmp={info['openmp']} threads={info['max_threads']} simd={info['simd_available']}",
+        f"openmp={info['openmp']} threads={info['max_threads']} "
+        f"simd={info['simd_available']}",
     ]

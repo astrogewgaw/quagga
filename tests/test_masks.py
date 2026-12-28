@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from reference import numpy_ref as ref
 
 from quagga import masks
-from reference import numpy_ref as ref
 
 
 @pytest.mark.parametrize("size", [1, 2, 3, (3, 1), (1, 4), (5, 2), (7, 7)])

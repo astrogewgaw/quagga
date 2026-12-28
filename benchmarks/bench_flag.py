@@ -6,10 +6,9 @@ Run: ``pytest benchmarks/bench_flag.py --benchmark-only``.
 
 from __future__ import annotations
 
-import numpy as np
 import pytest
-
 from conftest import SIZES, make_block
+
 from quagga import flag
 
 
@@ -22,7 +21,9 @@ def run(benchmark, fn, *args, rounds=3, **kw):
     benchmark.pedantic(fn, args=args, kwargs=kw, rounds=rounds, iterations=1)
 
 
-@pytest.mark.parametrize("stat", ["std", "kurtosis", "dagostino", "mad", "entropy"])
+@pytest.mark.parametrize(
+    "stat", ["std", "kurtosis", "dagostino", "mad", "entropy"]
+)
 def test_channels(benchmark, spot, stat):
     run(benchmark, flag.channels, spot, stat)
 

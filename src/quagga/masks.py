@@ -1,4 +1,4 @@
-"""Operations on masks: boolean ``(nchans, nsamples)`` arrays, True = flagged."""
+"""Operations on masks: boolean (nchans, nsamples) arrays, True = flagged."""
 
 from __future__ import annotations
 
@@ -13,16 +13,31 @@ __all__ = ["dilate", "sir", "occupancy", "flag_occupancy", "flag_edges"]
 def _as_mask2d(mask) -> np.ndarray:
     m = np.ascontiguousarray(np.asarray(mask, dtype=np.bool_))
     if m.ndim != 2:
-        raise ValueError(f"mask must be 2-D (nchans, nsamples); got shape {m.shape}")
+        raise ValueError(
+            f"mask must be 2-D (nchans, nsamples); got shape {m.shape}"
+        )
     return m
 
 
 def dilate(
     mask, size: int | tuple[int, int] = 3, *, nthreads: int | None = None
 ) -> np.ndarray:
-    """Grow flagged regions with a ``(size_freq, size_time)`` box, as
-    ``scipy.ndimage.binary_dilation(mask, np.ones(size))``. An int applies to
-    both axes; 1 leaves an axis alone."""
+    """Grows flagged regions with a (size_freq, size_time) box.
+
+    Equal to ``scipy.ndimage.binary_dilation(mask, np.ones(size))``.
+
+    Args:
+        mask: A (nchans, nsamples) mask.
+        size: The box size in channels and samples. An int applies to both axes;
+            1 leaves an axis alone.
+        nthreads: The number of threads; None uses the OpenMP default.
+
+    Returns:
+        A new mask that includes the input.
+
+    Raises:
+        ValueError: If the mask is not 2-D or a size is not a positive integer.
+    """
     m = _as_mask2d(mask)
     if isinstance(size, (int, np.integer)):
         sf = st = int(size)
@@ -37,20 +52,35 @@ def dilate(
 
 
 def sir(
-    mask, eta: float = 0.2, axis: int | str = "both", *, nthreads: int | None = None
+    mask,
+    eta: float = 0.2,
+    axis: int | str = "both",
+    *,
+    nthreads: int | None = None,
 ) -> np.ndarray:
-    """Scale-invariant rank (SIR) operator (Offringa, van de Gronde & Roerdink
-    2012, A&A 539, A95).
+    """Applies the scale-invariant rank (SIR) operator.
 
     Along each lane, a sample is flagged when it lies in some interval whose
     flagged fraction is at least ``1 - eta``. This grows flagged regions in
-    proportion to their size and fills gaps between nearby flags; ``eta = 0``
-    leaves the mask unchanged and larger ``eta`` is more aggressive (0.2 is
-    AOFlagger's default). Linear time per lane.
+    proportion to their size and fills gaps between nearby flags, in linear time
+    per lane.
 
-    ``axis`` is ``"time"``, ``"freq"`` or ``"both"`` (the OR of the two
-    single-axis results of the input mask, as AOFlagger). Returns a new mask
-    that includes the input.
+    Reference: A. R. Offringa, J. J. van de Gronde & J. B. T. M. Roerdink 2012,
+    A&A 539, A95.
+
+    Args:
+        mask: A (nchans, nsamples) mask.
+        eta: The aggressiveness, in [0, 1]. 0 leaves the mask unchanged; 0.2 is
+            AOFlagger's default.
+        axis: "time", "freq" or "both" (the OR of the two single-axis results of
+            the input mask, as in AOFlagger).
+        nthreads: The number of threads; None uses the OpenMP default.
+
+    Returns:
+        A new mask that includes the input.
+
+    Raises:
+        ValueError: If the mask is not 2-D, or eta or axis is invalid.
     """
     m = _as_mask2d(mask)
     nt = norm_threads(nthreads)
@@ -60,8 +90,16 @@ def sir(
 
 
 def occupancy(mask, axis: int | str = "time") -> np.ndarray:
-    """Flagged fraction of each channel (``axis="time"``, over samples) or of
-    each time sample (``axis="freq"``, over channels)."""
+    """Returns the flagged fraction of each channel or of each time sample.
+
+    Args:
+        mask: A (nchans, nsamples) mask.
+        axis: The axis to average over: "time" gives one value per channel,
+            "freq" one per time sample.
+
+    Returns:
+        A 1-D float64 array.
+    """
     m = _as_mask2d(mask)
     return m.mean(axis=norm_axis(axis))
 
@@ -69,10 +107,19 @@ def occupancy(mask, axis: int | str = "time") -> np.ndarray:
 def flag_occupancy(
     mask, max_chan_frac: float | None = 0.5, max_sample_frac: float | None = 0.5
 ) -> np.ndarray:
-    """Flag whole channels whose flagged fraction exceeds ``max_chan_frac``
-    and whole time samples whose flagged fraction exceeds
-    ``max_sample_frac`` (``None`` disables either). Both fractions come from
-    the input mask. Returns a new mask that includes the input."""
+    """Flags whole channels and time samples that are mostly flagged already.
+
+    Both fractions come from the input mask.
+
+    Args:
+        mask: A (nchans, nsamples) mask.
+        max_chan_frac: Channels with a larger flagged fraction are flagged
+            entirely; None disables this.
+        max_sample_frac: The same, for time samples.
+
+    Returns:
+        A new mask that includes the input.
+    """
     m = _as_mask2d(mask)
     out = m.copy()
     if max_chan_frac is not None:
@@ -83,8 +130,16 @@ def flag_occupancy(
 
 
 def flag_edges(mask, nchans: int = 0, nsamples: int = 0) -> np.ndarray:
-    """Flag ``nchans`` channels at both band edges and ``nsamples`` samples at
-    both ends of the time axis. Returns a new mask that includes the input."""
+    """Flags the edges of the band and of the time axis.
+
+    Args:
+        mask: A (nchans, nsamples) mask.
+        nchans: The number of channels to flag at each band edge.
+        nsamples: The number of samples to flag at each end of the time axis.
+
+    Returns:
+        A new mask that includes the input.
+    """
     out = np.array(_as_mask2d(mask), copy=True)
     if nchans > 0:
         out[:nchans] = True

@@ -22,8 +22,9 @@ autosummary_generate = False
 autodoc_member_order = "bysource"
 autodoc_typehints = "description"
 autodoc_default_options = {"members": True, "undoc-members": False}
-napoleon_numpy_docstring = True
-napoleon_google_docstring = False
+napoleon_numpy_docstring = False
+napoleon_google_docstring = True
+napoleon_use_ivar = True
 
 intersphinx_mapping = {
     "python": ("https://docs.python.org/3", None),

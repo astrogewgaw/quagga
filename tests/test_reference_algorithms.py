@@ -13,9 +13,9 @@ import warnings
 
 import numpy as np
 import pytest
+from synth import DynSpec
 
 from quagga import bandpass, clean, flag, stats
-from synth import DynSpec
 
 pytestmark = pytest.mark.reference
 
@@ -38,7 +38,9 @@ def test_gaussianity_z_scores_vs_scipy():
     sk = scipy_stats.skew(x, axis=0)
     ku = scipy_stats.kurtosis(x, axis=0)
     np.testing.assert_allclose(
-        flag._skew_z(sk, 1000), scipy_stats.skewtest(x, axis=0).statistic, rtol=1e-10
+        flag._skew_z(sk, 1000),
+        scipy_stats.skewtest(x, axis=0).statistic,
+        rtol=1e-10,
     )
     np.testing.assert_allclose(
         flag._kurtosis_z(ku, 1000),
@@ -54,7 +56,9 @@ def test_dagostino_stat_vs_scipy_normaltest():
     got = np.sqrt(
         flag._skew_z(mo.skew, mo.n) ** 2 + flag._kurtosis_z(mo.kurt, mo.n) ** 2
     )
-    expected = np.sqrt(scipy_stats.normaltest(x.astype(np.float64), axis=1).statistic)
+    expected = np.sqrt(
+        scipy_stats.normaltest(x.astype(np.float64), axis=1).statistic
+    )
     np.testing.assert_allclose(got, expected, rtol=1e-6)
     assert flag.channels(x, "dagostino", side="high")[5].all()
 
@@ -97,7 +101,9 @@ def test_channels_iqrm_vs_iqrm():
     data[10:13] *= 1.5
     std = np.sqrt(stats.moments(data).var)
     expected, _ = iqrm_ref.iqrm_mask(std, 30, 3.0, ignorechans=[])
-    got = flag.channels(data, "std", 3.0, method="iqrm", radius=30, detrend=None)[:, 0]
+    got = flag.channels(
+        data, "std", 3.0, method="iqrm", radius=30, detrend=None
+    )[:, 0]
     np.testing.assert_array_equal(got, expected)
 
 
@@ -120,7 +126,9 @@ def peaked(n, seed=0):
 def test_arpls_vs_jess(n, lam):
     y = peaked(n, seed=n)
     expected = jfit.arpls_fitter(y, lam=lam, dtype=np.float64)
-    np.testing.assert_allclose(bandpass.arpls(y, lam), expected, rtol=1e-9, atol=1e-7)
+    np.testing.assert_allclose(
+        bandpass.arpls(y, lam), expected, rtol=1e-9, atol=1e-7
+    )
 
 
 @pytest.mark.parametrize("modes", [1, 2, 5])
