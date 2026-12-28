@@ -4,6 +4,7 @@ alias t := test
 alias d := docs
 alias c := clean
 alias i := install
+alias l := lint
 alias u := uninstall
 
 
@@ -41,6 +42,21 @@ default:
     rm -rf build/
     rm -rf src/{{pkg}}.egg-info
     rm -rf src/{{pkg}}/_version.py
+
+# Check Google style: clang-format, cpplint, clang-tidy, ruff. clang-tidy uses
+# compile_commands.json from `just install`; the .inst.cpp files have no entry
+# of their own there, but the bindings include the same headers.
+lint:
+  find src/quagga \( -name '*.cpp' -o -name '*.hpp' \) -print0 | xargs -0 clang-format --dry-run -Werror
+  find src/quagga \( -name '*.cpp' -o -name '*.hpp' \) -print0 | xargs -0 cpplint --quiet
+  find src/quagga -name '*.cpp' ! -name '*.inst.cpp' -print0 | xargs -0 -n 1 -P 4 clang-tidy -p build/*/ --quiet --extra-arg=-fno-openmp
+  ruff check .
+  ruff format --check .
+
+# Format C++ and Python sources in place.
+@fmt:
+  find src/quagga \( -name '*.cpp' -o -name '*.hpp' \) -print0 | xargs -0 clang-format -i
+  ruff format .
 
 # Build docs.
 @docs:

@@ -1,11 +1,11 @@
 [build-system]
 build-backend = "scikit_build_core.build"
-requires = ["scikit-build-core >=0.10", "nanobind >=2.4"]
+requires = ["scikit-build-core>=0.10", "nanobind>=2.4", "setuptools-scm>=8"]
 
 [project]
 name = "quagga"
-version = "0.1.0"
 readme = "README.md"
+dynamic = ["version"]
 requires-python = ">=3.10"
 license = { file = "LICENSE" }
 description = "Fast RFI mitigation for radio data."
@@ -29,6 +29,11 @@ classifiers = [
   "Topic :: Scientific/Engineering :: Astronomy",
 ]
 
+[project.urls]
+Source = "https://github.com/astrogewgaw/quagga"
+Homepage = "https://github.com/astrogewgaw/quagga"
+Issues = "https://github.com/astrogewgaw/quagga/issues"
+
 [project.optional-dependencies]
 test = ["pytest"]
 # Reference implementations for validation. Local only (never in CI for now);
@@ -36,7 +41,7 @@ test = ["pytest"]
 reference = ["scipy", "jess", "iqrm"]
 bench = ["pytest", "pytest-benchmark"]
 docs = ["sphinx >=7", "furo"]
-dev = ["quagga[test,reference,bench]", "nanobind >=2.4", "scikit-build-core >=0.10"]
+dev = ["quagga[test,reference,bench]", "nanobind>=2.4", "scikit-build-core>=0.10", "setuptools-scm>=8"]
 
 [tool.scikit-build]
 # Stable-ABI (abi3) wheel for 3.12+; 3.10/3.11 get version-specific wheels.
@@ -51,10 +56,35 @@ cmake.build-type = "Release"
 # Local agent notes are never shipped.
 sdist.exclude = ["CLAUDE.md", "TODO.md", ".github"]
 
+[tool.scikit-build.metadata]
+version.provider = "scikit_build_core.metadata.setuptools_scm"
+
 [tool.scikit-build.cmake.define]
 QUAGGA_OPENMP = "ON"
 QUAGGA_SIMD_DISPATCH = "ON"
 QUAGGA_NATIVE = "OFF"
+
+[tool.ruff]
+line-length = 80
+target-version = "py310"
+# Written by nanobind.stubgen (`just stubs`).
+extend-exclude = ["src/quagga/_core.pyi"]
+
+[tool.ruff.lint]
+# Google Python Style Guide: pycodestyle, pyflakes, import order, naming,
+# modern syntax, bugbear, and Google-convention docstrings.
+select = ["E", "W", "F", "I", "N", "UP", "B", "D"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+# Tests and benchmarks document themselves through their names.
+"tests/**" = ["D"]
+"benchmarks/**" = ["D"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["quagga"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

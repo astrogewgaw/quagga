@@ -106,7 +106,7 @@ add_library(quagga_kernels STATIC
 target_include_directories(quagga_kernels PUBLIC src)
 target_link_libraries(quagga_kernels PUBLIC quagga_flags quagga::xsimd quagga::pocketfft)
 target_compile_definitions(quagga_kernels PUBLIC
-  QUAGGA_VERSION="${SKBUILD_PROJECT_VERSION}")
+  QUAGGA_VERSION="${SKBUILD_PROJECT_VERSION_FULL}")
 
 quagga_add_simd_kernels(quagga_kernels
   src/quagga/statistics/reduce.inst.cpp
