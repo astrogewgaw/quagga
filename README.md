@@ -99,20 +99,16 @@ like to suggest a feature, feel free to open an [issue][issues].
 
 <h2>Installing</h2>
 
-Installing `quagga` is as easy as:
+`quagga` is not on [**`PyPI`**][pypi] yet. Install it from its repository:
 
 ```bash
-pip install quagga
+pip install git+https://github.com/astrogewgaw/quagga
 ```
 
-Installing from source builds the C++ extension with [**`CMake`**][cmake],
+This builds the C++ extension with [**`CMake`**][cmake],
 [**`scikit-build-core`**][scikit-build-core] and `nanobind`, so it needs a
 compiler that supports C++17. If OpenMP is available, it is used to run the
-kernels in parallel:
-
-```bash
-pip install .
-```
+kernels in parallel.
 
 <h2>Performance</h2>
 
@@ -173,6 +169,7 @@ just check-simd  # Check that the SIMD targets do not share code.
 </div>
 </div>
 
+[pypi]: https://pypi.org
 [numpy]: https://numpy.org
 [cmake]: https://cmake.org
 [pytest]: https://pytest.org

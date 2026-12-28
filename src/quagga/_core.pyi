@@ -33,9 +33,6 @@ def simd_active_target() -> str:
 def simd_set_target(name: str) -> None:
     """Force a SIMD target by name, or 'auto' for the best available."""
 
-def _simd_sum(x: Annotated[NDArray[numpy.float32], dict(shape=(None,), order='C', device='cpu', writable=False)]) -> float:
-    """Sum of a float32 array (double accumulation)."""
-
 @overload
 def moments(x: Annotated[NDArray[numpy.uint8], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, axis: int, ddof: float, nthreads: int) -> tuple: ...
 
@@ -159,9 +156,6 @@ def subband_mad(x: Annotated[NDArray[numpy.float32], dict(shape=(None, None), or
 
 def iqrm_mask(x: Annotated[NDArray[numpy.float64], dict(shape=(None,), order='C', device='cpu', writable=False)], radius: int, threshold: float) -> Annotated[NDArray[numpy.bool_], dict(shape=(None,))]:
     """IQRM outlier mask of a 1-D statistic (NaN = known bad)."""
-
-def affine_inplace(x: Annotated[NDArray[numpy.float32], dict(shape=(None, None), order='C', device='cpu')], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, a: Annotated[NDArray[numpy.float32], dict(shape=(None,), order='C', device='cpu', writable=False)] | None, b: Annotated[NDArray[numpy.float32], dict(shape=(None,), order='C', device='cpu', writable=False)] | None, c: Annotated[NDArray[numpy.float32], dict(shape=(None,), order='C', device='cpu', writable=False)] | None, r: Annotated[NDArray[numpy.float32], dict(shape=(None,), order='C', device='cpu', writable=False)] | None, keep_masked: bool, fill: float, nthreads: int) -> None:
-    """In-place float32 affine transform."""
 
 @overload
 def affine(x: Annotated[NDArray[numpy.uint8], dict(shape=(None, None), order='C', device='cpu', writable=False)], mask: Annotated[NDArray[numpy.bool_], dict(shape=(None, None), order='C', device='cpu', writable=False)] | None, a: Annotated[NDArray[numpy.float32], dict(shape=(None,), order='C', device='cpu', writable=False)] | None, b: Annotated[NDArray[numpy.float32], dict(shape=(None,), order='C', device='cpu', writable=False)] | None, c: Annotated[NDArray[numpy.float32], dict(shape=(None,), order='C', device='cpu', writable=False)] | None, r: Annotated[NDArray[numpy.float32], dict(shape=(None,), order='C', device='cpu', writable=False)] | None, keep_masked: bool, fill: float, out_dtype: str, nthreads: int) -> object: ...

@@ -98,3 +98,25 @@ def test_step_validation():
         quagga.Pipeline([42])
     with pytest.raises(ValueError):
         quagga.Pipeline([flag.patches])(np.zeros(5))
+
+
+def test_short_last_block_joins_the_one_before():
+    x = DynSpec.noise(64, 1001, seed=2, mean=100, std=5).to_dtype(np.uint8)
+    pipe = quagga.Pipeline([(flag.channels, {"stat": "kurtosis"})])
+    assert not pipe(x, block=500)[1][:, -1].all()
+
+
+def test_out_is_validated(data):
+    pipe = quagga.Pipeline([clean.normalize])
+    x = data.astype(np.float32)
+    with pytest.raises(ValueError, match="needs block"):
+        pipe(x, out=np.empty_like(x))
+    with pytest.raises(ValueError, match="cannot hold"):
+        pipe(x, block=1000, out=np.empty_like(data))
+    with pytest.raises(ValueError, match="shape"):
+        pipe(x, block=1000, out=np.empty((2, 2), np.float32))
+    with pytest.raises(ValueError, match="must not be the data"):
+        pipe(x, block=1000, overlap=10, out=x)
+    expected, _ = pipe(x, block=1000)
+    assert pipe(x, block=1000, out=x)[0] is x
+    np.testing.assert_array_equal(x, expected)

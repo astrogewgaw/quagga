@@ -31,7 +31,6 @@ struct View2D {
     return data[i * stride + j];
   }
   constexpr Index size() const { return rows * cols; }
-  constexpr bool contiguous() const { return stride == cols; }
 
   // Implicit conversion to a read-only view.
   // NOLINTNEXTLINE(google-explicit-constructor)

@@ -24,7 +24,6 @@
 #define QUAGGA_STATISTICS_MOMENTS_HPP_
 
 #include <cstdint>
-#include <type_traits>
 
 #include "quagga/base/config.hpp"
 #include "quagga/base/simd.hpp"
@@ -65,16 +64,6 @@ struct RowSums {
 };
 
 template <typename T>
-QUAGGA_ALWAYS_INLINE bool ValidValue(T v) noexcept {
-  if constexpr (std::is_floating_point_v<T>) {
-    return v == v;  // not NaN (no -ffast-math)
-  } else {
-    (void)v;
-    return true;
-  }
-}
-
-template <typename T>
 template <typename Arch>
 void ColSums<T>::operator()(Arch, const T* x, const std::uint8_t* mask,
                             Index stride, Index r0, Index r1, Index c0,
@@ -100,7 +89,7 @@ void ColSums<T>::operator()(Arch, const T* x, const std::uint8_t* mask,
     const T* QUAGGA_RESTRICT row = x + (r0 - 1) * stride + c0;
     const std::uint8_t* mrow = mask ? mask + (r0 - 1) * stride + c0 : nullptr;
     for (Index j = 0; j < w; ++j) {
-      const bool ok = ValidValue(row[j]) && !(mrow && mrow[j]);
+      const bool ok = IsValid(row[j]) && !(mrow && mrow[j]);
       pw[j] = ok ? 1.0 : 0.0;
       pd[j] = ok ? static_cast<double>(row[j]) - piv[j] : 0.0;
     }
@@ -140,7 +129,7 @@ void ColSums<T>::operator()(Arch, const T* x, const std::uint8_t* mask,
       QUAGGA_SIMD()
       for (Index k = 0; k < kChunk; ++k) {
         const auto v = static_cast<double>(row[k]);
-        const bool ok = ValidValue(row[k]);
+        const bool ok = IsValid(row[k]);
         const double wt = ok ? 1.0 : 0.0;
         const double d = ok ? v - lpv[k] : 0.0;
         const double d2 = d * d;
@@ -179,7 +168,7 @@ void ColSums<T>::operator()(Arch, const T* x, const std::uint8_t* mask,
       QUAGGA_SIMD()
       for (Index j = 0; j < w; ++j) {
         const auto v = static_cast<double>(row[j]);
-        const bool ok = ValidValue(row[j]) & (mrow[j] == 0);
+        const bool ok = IsValid(row[j]) & (mrow[j] == 0);
         const double wt = ok ? 1.0 : 0.0;
         const double d = ok ? v - piv[j] : 0.0;
         const double d2 = d * d;
@@ -199,7 +188,7 @@ void ColSums<T>::operator()(Arch, const T* x, const std::uint8_t* mask,
       QUAGGA_SIMD()
       for (Index j = wmain; j < w; ++j) {
         const auto v = static_cast<double>(row[j]);
-        const bool ok = ValidValue(row[j]);
+        const bool ok = IsValid(row[j]);
         const double wt = ok ? 1.0 : 0.0;
         const double d = ok ? v - piv[j] : 0.0;
         const double d2 = d * d;
@@ -231,7 +220,7 @@ void RowSums<T>::operator()(Arch, const T* x, const std::uint8_t* mask,
     // Pivot: first valid value.
     double piv = 0.0;
     for (Index j = 0; j < ncols; ++j) {
-      if (ValidValue(row[j]) && !(mrow && mrow[j])) {
+      if (IsValid(row[j]) && !(mrow && mrow[j])) {
         piv = static_cast<double>(row[j]);
         break;
       }
@@ -240,7 +229,7 @@ void RowSums<T>::operator()(Arch, const T* x, const std::uint8_t* mask,
     if (mrow) {
       QUAGGA_SIMD(reduction(+ : n, s1, s2, s3, s4))
       for (Index j = 0; j < ncols; ++j) {
-        const bool ok = ValidValue(row[j]) & (mrow[j] == 0);
+        const bool ok = IsValid(row[j]) & (mrow[j] == 0);
         const double d = ok ? static_cast<double>(row[j]) - piv : 0.0;
         const double d2 = d * d;
         n += ok ? 1.0 : 0.0;
@@ -252,7 +241,7 @@ void RowSums<T>::operator()(Arch, const T* x, const std::uint8_t* mask,
     } else {
       QUAGGA_SIMD(reduction(+ : n, s1, s2, s3, s4))
       for (Index j = 0; j < ncols; ++j) {
-        const bool ok = ValidValue(row[j]);
+        const bool ok = IsValid(row[j]);
         const double d = ok ? static_cast<double>(row[j]) - piv : 0.0;
         const double d2 = d * d;
         n += ok ? 1.0 : 0.0;
@@ -266,8 +255,8 @@ void RowSums<T>::operator()(Arch, const T* x, const std::uint8_t* mask,
     if (lag && mrow) {
       QUAGGA_SIMD(reduction(+ : pn, pp, pa, pb))
       for (Index j = 1; j < ncols; ++j) {
-        const bool okc = ValidValue(row[j]) & (mrow[j] == 0);
-        const bool okp = ValidValue(row[j - 1]) & (mrow[j - 1] == 0);
+        const bool okc = IsValid(row[j]) & (mrow[j] == 0);
+        const bool okp = IsValid(row[j - 1]) & (mrow[j - 1] == 0);
         const double dc = okc ? static_cast<double>(row[j]) - piv : 0.0;
         const double dp = okp ? static_cast<double>(row[j - 1]) - piv : 0.0;
         const double wc = okc ? 1.0 : 0.0, wp = okp ? 1.0 : 0.0;
@@ -279,8 +268,8 @@ void RowSums<T>::operator()(Arch, const T* x, const std::uint8_t* mask,
     } else if (lag) {
       QUAGGA_SIMD(reduction(+ : pn, pp, pa, pb))
       for (Index j = 1; j < ncols; ++j) {
-        const bool okc = ValidValue(row[j]);
-        const bool okp = ValidValue(row[j - 1]);
+        const bool okc = IsValid(row[j]);
+        const bool okp = IsValid(row[j - 1]);
         const double dc = okc ? static_cast<double>(row[j]) - piv : 0.0;
         const double dp = okp ? static_cast<double>(row[j - 1]) - piv : 0.0;
         const double wc = okc ? 1.0 : 0.0, wp = okp ? 1.0 : 0.0;
@@ -405,7 +394,7 @@ void ColumnMoments(View2D<const T> x, const std::uint8_t* mask, double ddof,
   for (Index j = 0; j < nc; ++j) {
     for (Index i = 0; i < nr; ++i) {
       const T v = x.data[i * st + j];
-      if (kernels::ValidValue(v) && !(mask && mask[i * st + j])) {
+      if (IsValid(v) && !(mask && mask[i * st + j])) {
         pivot[j] = static_cast<double>(v);
         break;
       }

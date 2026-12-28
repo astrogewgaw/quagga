@@ -19,6 +19,7 @@ After the fitters of jess (J. Kania, https://github.com/josephwkania/jess).
 from __future__ import annotations
 
 from collections.abc import Callable
+from functools import lru_cache
 
 import numpy as np
 
@@ -276,6 +277,14 @@ def bspline_basis(x, t, k: int = 3) -> np.ndarray:
     return b[:, :nb]
 
 
+@lru_cache(maxsize=1)  # every lane of a call shares it
+def _bspline_design(n: int, nknots: int) -> np.ndarray:
+    """Returns the design matrix of n channels: a constant and the basis."""
+    x = np.arange(n, dtype=np.float64)
+    basis = bspline_basis(x, _knot_vector(n, nknots))
+    return np.column_stack([np.ones(n), basis])
+
+
 def bspline(
     values,
     chans_per_fit: int = 100,
@@ -307,14 +316,7 @@ def bspline(
     def run(y, ok):
         n = y.size
         nk = max(n // norm_window(chans_per_fit, name="chans_per_fit"), 4)
-        design = np.column_stack(
-            [
-                np.ones(n),
-                bspline_basis(
-                    np.arange(n, dtype=np.float64), _knot_vector(n, nk)
-                ),
-            ]
-        )
+        design = _bspline_design(n, nk)
         x, yy = design[ok], y[ok]
         ridge = np.full(x.shape[1], float(alpha))
         ridge[0] = 0.0

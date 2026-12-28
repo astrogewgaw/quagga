@@ -6,11 +6,9 @@ import os
 import subprocess
 import sys
 
-import numpy as np
 import pytest
 
 import quagga
-from quagga import _core
 
 
 def test_build_info_keys():
@@ -62,22 +60,3 @@ def test_env_var_sets_target():
         text=True,
     ).stdout.strip()
     assert out.splitlines()[-1] == baseline
-
-
-@pytest.mark.parametrize("n", [0, 1, 7, 64, 1000, 100_003])
-def test_simd_sum_every_target(simd_target, rng, n):
-    x = rng.standard_normal(n).astype(np.float32)
-    expected = x.astype(np.float64).sum()
-    got = _core._simd_sum(x)
-    assert got == pytest.approx(expected, abs=1e-6 * max(n, 1))
-
-
-def test_simd_sum_rejects_wrong_dtype():
-    with pytest.raises(TypeError):
-        _core._simd_sum(np.zeros(4, dtype=np.float64))
-
-
-def test_simd_sum_rejects_non_contiguous():
-    x = np.zeros(8, dtype=np.float32)[::2]
-    with pytest.raises(TypeError):
-        _core._simd_sum(x)

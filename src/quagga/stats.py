@@ -109,6 +109,26 @@ def moments(
     )
 
 
+def _zero_dm_series(x, m, nthreads) -> np.ndarray:
+    """Returns the mean over valid channels of each sample, less their levels.
+
+    Without the channel levels (means over time), a mask over part of the band
+    does not shift the series. The series is only defined up to a constant.
+    """
+    z = moments(x, 0, mask=m, nthreads=nthreads)
+    if (z.n == x.shape[0]).all():
+        return z.mean  # the levels only add a constant
+    level = np.nan_to_num(moments(x, 1, mask=m, nthreads=nthreads).mean)
+    valid = np.ones(x.shape, bool) if m is None else ~m
+    if x.dtype == np.float32:
+        valid &= ~np.isnan(x)
+    total = _core.weighted_col_sum(
+        valid.view(np.uint8), level, norm_threads(nthreads)
+    )
+    with np.errstate(invalid="ignore"):
+        return z.mean - total / z.n
+
+
 def quantile(
     data, q, axis: int | str = -1, *, mask=None, nthreads: int | None = None
 ) -> np.ndarray:
@@ -290,7 +310,7 @@ def running_mean(
     mask=None,
     nthreads: int | None = None,
 ) -> np.ndarray:
-    """Computes a sliding-window mean of valid samples.
+    """Computes a sliding-window mean of valid, finite samples.
 
     Windows are placed as in :func:`running_median`.
 
@@ -746,7 +766,7 @@ def subband_limits(nchans: int, chans_per_subband: int) -> np.ndarray:
         The edges ``[0, ..., nchans]``, an int64 array. The first
         ``nchans % nsub`` subbands are one channel wider.
     """
-    n = int(nchans)
+    n = norm_window(nchans, name="nchans")
     c = norm_window(chans_per_subband, name="chans_per_subband")
     nsub = max(n // c, 1)
     size, extra = divmod(n, nsub)

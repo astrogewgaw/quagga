@@ -18,7 +18,6 @@
 #include <cmath>
 #include <cstdint>
 #include <stdexcept>
-#include <type_traits>
 #include <vector>
 
 #include "quagga/base/aligned.hpp"
@@ -29,20 +28,7 @@
 
 namespace quagga {
 
-// 1 / Phi^-1(3/4): scales the MAD to the standard deviation for Gaussian data.
-inline constexpr double kMadToStd = 1.482602218505602;
-
 namespace internal {
-
-template <typename T>
-inline bool IsValid(T v) noexcept {
-  if constexpr (std::is_floating_point_v<T>) {
-    return !std::isnan(v);
-  } else {
-    (void)v;
-    return true;
-  }
-}
 
 // Quantiles of buf[0..n) (scrambled in place). `qs` must be sorted ascending
 // in [0, 1]; writes nq values to out (stride out_stride).

@@ -14,7 +14,6 @@
 
 #include <cstdint>
 #include <limits>
-#include <type_traits>
 
 #include "quagga/base/config.hpp"
 #include "quagga/base/edges.hpp"
@@ -41,7 +40,7 @@ struct CorrelateRows {
                   float* out, Index out_stride, float* pad) const;
 };
 
-// Running mean over valid samples (not NaN, not masked) down columns, rows
+// Running mean over valid samples (finite, not masked) down columns, rows
 // [r0, r1) are outputs, columns [c0, c1). `sum`/`cnt` scratch of length c1-c0.
 // Empty windows give NaN.
 template <typename T>
@@ -86,16 +85,6 @@ struct MaskedCorrelateRows {
                   float* out, Index out_stride, float* pv, float* pw,
                   float* den) const;
 };
-
-template <typename T>
-QUAGGA_ALWAYS_INLINE bool F1dValid(T v) noexcept {
-  if constexpr (std::is_floating_point_v<T>) {
-    return v == v;
-  } else {
-    (void)v;
-    return true;
-  }
-}
 
 template <typename T>
 template <typename Arch>
@@ -174,14 +163,14 @@ void RunningMeanCols<T>::operator()(Arch, const T* x, const std::uint8_t* mask,
     if (m) {
       QUAGGA_SIMD()
       for (Index j = 0; j < cw; ++j) {
-        const bool ok = F1dValid(row[j]) & (m[j] == 0);
+        const bool ok = IsFinite(row[j]) & (m[j] == 0);
         s[j] += ok ? sign * static_cast<double>(row[j]) : 0.0;
         c[j] += ok ? sign : 0.0;
       }
     } else {
       QUAGGA_SIMD()
       for (Index j = 0; j < cw; ++j) {
-        const bool ok = F1dValid(row[j]);
+        const bool ok = IsFinite(row[j]);
         s[j] += ok ? sign * static_cast<double>(row[j]) : 0.0;
         c[j] += ok ? sign : 0.0;
       }
@@ -220,7 +209,7 @@ void RunningMeanRows<T>::operator()(Arch, const T* x, const std::uint8_t* mask,
       if (src < 0) {
         s += sign * static_cast<double>(cval);
         c += sign;
-      } else if (F1dValid(row[src]) && !(m && m[src])) {
+      } else if (IsFinite(row[src]) && !(m && m[src])) {
         s += sign * static_cast<double>(row[src]);
         c += sign;
       }
@@ -259,14 +248,14 @@ void MaskedCorrelateCols<T>::operator()(Arch, const T* x,
       if (m) {
         QUAGGA_SIMD()
         for (Index j = 0; j < cw; ++j) {
-          const bool ok = F1dValid(row[j]) & (m[j] == 0);
+          const bool ok = IsValid(row[j]) & (m[j] == 0);
           o[j] += ok ? wk * static_cast<float>(row[j]) : 0.0f;
           d[j] += ok ? wk : 0.0f;
         }
       } else {
         QUAGGA_SIMD()
         for (Index j = 0; j < cw; ++j) {
-          const bool ok = F1dValid(row[j]);
+          const bool ok = IsValid(row[j]);
           o[j] += ok ? wk * static_cast<float>(row[j]) : 0.0f;
           d[j] += ok ? wk : 0.0f;
         }
@@ -276,7 +265,7 @@ void MaskedCorrelateCols<T>::operator()(Arch, const T* x,
     const std::uint8_t* QUAGGA_RESTRICT cm =
         mask ? mask + i * stride + c0 : nullptr;
     for (Index j = 0; j < cw; ++j) {
-      const bool ok = F1dValid(crow[j]) && !(cm && cm[j]) && d[j] > 0.0f;
+      const bool ok = IsValid(crow[j]) && !(cm && cm[j]) && d[j] > 0.0f;
       o[j] = ok ? o[j] / d[j] : kNan;
     }
   }
@@ -298,7 +287,7 @@ void MaskedCorrelateRows<T>::operator()(Arch, const T* x,
     for (Index p = 0; p < np; ++p) {
       const Index src = p - h;
       const bool ok =
-          src >= 0 && src < ncols && F1dValid(row[src]) && !(m && m[src]);
+          src >= 0 && src < ncols && IsValid(row[src]) && !(m && m[src]);
       pv[p] = ok ? static_cast<float>(row[src]) : 0.0f;
       pw[p] = ok ? 1.0f : 0.0f;
     }

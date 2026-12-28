@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
+
 import numpy as np
 import pytest
 from reference import numpy_ref as ref
@@ -199,6 +203,37 @@ def test_entropy():
     assert flag._entropy(x, m)[2] == pytest.approx(np.log(4))
 
 
+def test_entropy_uint8_mask_matches_generic_path():
+    x = spec(300, 500, seed=24).to_dtype(np.uint8)
+    m = np.random.default_rng(0).random(x.shape) < 0.3
+    m[7] = True
+    np.testing.assert_allclose(
+        flag._entropy(x, m), flag._entropy(x.astype(np.uint16), m), rtol=1e-12
+    )
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="reads /proc")
+def test_nthreads_reaches_every_step():
+    code = """
+import numpy as np
+from quagga import clean, flag
+x = np.random.default_rng(0).normal(100, 5, (64, 2048)).astype("f4")
+flag.channels(x, nthreads=1)
+clean.periodic(x, nthreads=1)
+s = open("/proc/self/status").read()
+print(s.split("Threads:")[1].split()[0])
+"""
+    env = {**os.environ, "OMP_NUM_THREADS": "4", "OPENBLAS_NUM_THREADS": "1"}
+    out = subprocess.run(
+        [sys.executable, "-c", code],
+        env=env,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    assert out.split()[-1] == "1"
+
+
 # ---------------------------------------------------------- samples / spectra
 @pytest.mark.parametrize("side", ["both", "high", "low"])
 def test_samples_matches_oracle(side):
@@ -287,6 +322,37 @@ def test_robust_histogram():
     assert np.isnan(flag._robust(np.array([np.nan]))[0])
 
 
+def test_robust_histogram_ignores_corrupt_values():
+    v = np.random.default_rng(0).normal(3, 2, 10000)
+    expected = flag._robust(v, "histogram")
+    v[5] = 1e30
+    assert flag._robust(v, "histogram") == pytest.approx(expected, rel=0.01)
+
+
+def test_broadband_ignores_steps_in_the_mask():
+    bp = 1 + 0.8 * np.sin(np.linspace(0, np.pi, 128))
+    x = spec(128, 4000, seed=22).data * bp[:, None]
+    m = np.zeros(x.shape, bool)
+    m[50:80, 1000:1100] = True
+    assert flag.broadband(x, 5.0, mask=m)[0].sum() <= 2
+
+
+@pytest.mark.parametrize("dtype", [np.uint8, np.int16])
+@pytest.mark.parametrize("std", [0.5, 0.6, 0.7])
+def test_coarsely_quantised_noise_is_not_flagged(std, dtype):
+    x = np.rint(np.random.default_rng(0).normal(8, std, (64, 4096)))
+    x[3, 100] = 60
+    x = x.astype(dtype)
+    for fn in (flag.samples, flag.spectra, flag.sumthreshold):
+        got = fn(x)
+        assert got[3, 100] and got.mean() < 0.01, fn.__name__
+
+
+def test_sumthreshold_without_background_spares_constant_data():
+    x = np.full((16, 200), 100, np.uint8)
+    assert not flag.sumthreshold(x, background=None).any()
+
+
 def test_patches():
     s = spec(64, 1000, seed=12).dropout([10, 500])
     x = s.to_dtype(np.uint8)
@@ -295,6 +361,8 @@ def test_patches():
         np.flatnonzero(got[0]), [9, 10, 11, 499, 500, 501]
     )
     assert got.all(axis=0).sum() == 6
+    # Samples that are flagged already do not spread.
+    assert not flag.patches(x, mask=got).any()
 
 
 # ---------------------------------------------------------- spectral kurtosis
@@ -408,3 +476,8 @@ def test_arpls_st_finds_rfi():
     assert m[300, 500:900].mean() > 0.9  # blob
     assert m[:, 1000].mean() > 0.9  # broadband burst
     assert m.mean() < 0.15
+
+
+def test_arpls_st_spares_pure_noise():
+    x = spec(512, 1024, seed=23).to_dtype(np.float32)
+    assert flag.arpls_st(x).mean() < 0.02

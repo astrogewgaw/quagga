@@ -272,3 +272,10 @@ def test_gaussian_filter_options():
     assert_close(stats.gaussian_filter(c, (3.0, 2.0)), c, 1e-6, 1e-6)
     with pytest.raises(ValueError):
         stats.gaussian_kernel(0)
+
+
+@pytest.mark.parametrize("axis", [0, 1])
+def test_running_mean_recovers_after_infinity(axis):
+    x = np.ones((40, 50), np.float32)
+    x[3, 4] = np.inf
+    np.testing.assert_array_equal(stats.running_mean(x, 5, axis), 1)
