@@ -2,7 +2,7 @@
 
 Run with ``just bench`` (or ``pytest benchmarks --benchmark-only``).
 Report throughput relative to data size; compare against upstream
-implementations where available (see TODO.md, per-algorithm checklist).
+implementations where available.
 """
 
 from __future__ import annotations

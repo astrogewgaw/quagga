@@ -25,10 +25,7 @@ Algorithms are ported from (and validated against):
 - **GPTool** — https://github.com/chowdhuryaditya/gptool (GMRT: MAD / histogram
   robust statistics, bandshape channel flagging, zero-DM time flagging, flag
   smoothing / width threshold / subband confirmation, zero-DM regression)
-- others (IQRM, spectral kurtosis, SIR dilation, …) — see `TODO.md`.
-
-`TODO.md` is the implementation plan and the list of algorithms. Keep it up to
-date: tick items off as they land, and add new findings there rather than here.
+- others (IQRM, spectral kurtosis, SIR dilation, …).
 
 ## Commands
 
@@ -97,7 +94,7 @@ Generated at configure time (in the build dir): `quagga/simd_targets.hpp`
    templated on `Arch`, **defined out of class**; a macro
    `QUAGGA_<FAMILY>_KERNELS(EXTERN, A)` listing every instantiation; expand it
    with `extern` over `QUAGGA_FOR_EACH_ARCH`; public dispatching wrappers inside
-   `#ifndef QUAGGA_ARCH`. See `statistics/reduce.hpp`.
+   `#ifndef QUAGGA_ARCH`. See `statistics/moments.hpp`.
 2. `src/quagga/<area>/<family>.inst.cpp`: `QUAGGA_<FAMILY>_KERNELS(, QUAGGA_ARCH)`.
 3. Add it to `quagga_add_simd_kernels(...)` in `CMakeLists.txt`.
 4. Bind in `bindings/<family>.cpp` (declare it in `bindings.hpp`), wrap in `src/quagga/`, `just stubs`.
