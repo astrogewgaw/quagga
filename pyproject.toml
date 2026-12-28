@@ -41,6 +41,9 @@ dev = ["quagga[test,reference,bench]", "nanobind >=2.4", "scikit-build-core >=0.
 [tool.scikit-build]
 # Stable-ABI (abi3) wheel for 3.12+; 3.10/3.11 get version-specific wheels.
 wheel.py-api = "cp312"
+wheel.packages = ["src/quagga"]
+# The C++ sources live next to the Python package; ship only the compiled module.
+wheel.exclude = ["**.cpp", "**.hpp"]
 minimum-version = "0.10"
 build-dir = "build/{wheel_tag}"
 cmake.version = ">=3.24"

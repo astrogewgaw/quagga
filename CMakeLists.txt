@@ -90,16 +90,16 @@ endif()
 # --------------------------------------------------------------------------
 # Kernel library: runtime support + one TU per SIMD arch
 # --------------------------------------------------------------------------
-add_library(quagga_kernels STATIC src/cpp/runtime/runtime.cpp)
-target_include_directories(quagga_kernels PUBLIC src/cpp/include)
+add_library(quagga_kernels STATIC src/quagga/base/runtime.cpp)
+target_include_directories(quagga_kernels PUBLIC src)
 target_link_libraries(quagga_kernels PUBLIC quagga_flags quagga::xsimd quagga::pocketfft)
 target_compile_definitions(quagga_kernels PUBLIC
   QUAGGA_VERSION="${SKBUILD_PROJECT_VERSION}")
 
 quagga_add_simd_kernels(quagga_kernels
-  src/cpp/kernels/reduce.inst.cpp
-  src/cpp/kernels/moments.inst.cpp
-  src/cpp/kernels/filter1d.inst.cpp
+  src/quagga/statistics/reduce.inst.cpp
+  src/quagga/statistics/moments.inst.cpp
+  src/quagga/statistics/filter1d.inst.cpp
 )
 
 # --------------------------------------------------------------------------
@@ -108,15 +108,15 @@ quagga_add_simd_kernels(quagga_kernels
 nanobind_add_module(
   _core
   STABLE_ABI LTO NOMINSIZE
-  src/cpp/bindings/module.cpp
-  src/cpp/bindings/bind_runtime.cpp
-  src/cpp/bindings/bind_stats.cpp
-  src/cpp/bindings/bind_filters1d.cpp
-  src/cpp/bindings/bind_masks.cpp
-  src/cpp/bindings/bind_filters.cpp
-  src/cpp/bindings/bind_sumthreshold.cpp
-  src/cpp/bindings/bind_fft.cpp
-  src/cpp/bindings/bind_fitters.cpp
+  src/quagga/bindings/module.cpp
+  src/quagga/bindings/runtime.cpp
+  src/quagga/bindings/stats.cpp
+  src/quagga/bindings/filters1d.cpp
+  src/quagga/bindings/masks.cpp
+  src/quagga/bindings/filters.cpp
+  src/quagga/bindings/sumthreshold.cpp
+  src/quagga/bindings/fft.cpp
+  src/quagga/bindings/fitters.cpp
 )
 target_link_libraries(_core PRIVATE quagga_kernels)
 install(TARGETS _core LIBRARY DESTINATION quagga)
