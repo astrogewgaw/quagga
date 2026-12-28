@@ -57,13 +57,6 @@ class AlignedBuffer {
   const T& operator[](std::size_t i) const noexcept { return ptr_.get()[i]; }
 
   void zero() noexcept { std::memset(ptr_.get(), 0, size_ * sizeof(T)); }
-  void fill(T v) noexcept {
-    for (std::size_t i = 0; i < size_; ++i) ptr_.get()[i] = v;
-  }
-  // Grow (never shrink) without preserving contents.
-  void reserve(std::size_t n) {
-    if (n > size_) *this = AlignedBuffer(n);
-  }
 
  private:
   std::unique_ptr<T, internal::AlignedFree> ptr_;

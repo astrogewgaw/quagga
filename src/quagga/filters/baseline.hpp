@@ -21,7 +21,6 @@
 
 #include <cmath>
 #include <cstdint>
-#include <type_traits>
 #include <vector>
 
 #include "quagga/base/aligned.hpp"
@@ -32,20 +31,8 @@
 
 namespace quagga {
 
-namespace internal {
-template <typename T>
-QUAGGA_ALWAYS_INLINE bool FiniteOrInt(T v) noexcept {
-  if constexpr (std::is_floating_point_v<T>) {
-    return !std::isnan(v);
-  } else {
-    (void)v;
-    return true;
-  }
-}
-}  // namespace internal
-
 // cols[j] = 1 if every valid sample of column j (not NaN, not masked) has
-// the same value, or the column has no valid samples; each such column also
+// the same value and there is at least one; each such column also
 // flags its neighbours j - 1 and j + 1. Returns the number of flagged columns.
 template <typename T>
 Index FlatColumns(View2D<const T> x, const std::uint8_t* mask,
@@ -70,7 +57,7 @@ Index FlatColumns(View2D<const T> x, const std::uint8_t* mask,
         const std::uint8_t* mrow = mask ? mask + i * x.stride + c0 : nullptr;
         for (Index jj = 0; jj < w; ++jj) {
           const T v = row[jj];
-          if (!internal::FiniteOrInt(v) || (mrow && mrow[jj])) continue;
+          if (!IsValid(v) || (mrow && mrow[jj])) continue;
           if (!any[jj]) {
             lo[jj] = hi[jj] = v;
             any[jj] = 1;
@@ -82,7 +69,7 @@ Index FlatColumns(View2D<const T> x, const std::uint8_t* mask,
       }
       for (Index jj = 0; jj < w; ++jj) {
         flat[static_cast<std::size_t>(c0 + jj)] =
-            (!any[jj] || lo[jj] == hi[jj]) ? 1 : 0;
+            (any[jj] && lo[jj] == hi[jj]) ? 1 : 0;
       }
     }
   }
@@ -140,8 +127,7 @@ void RegressRows(View2D<const T> x, const std::uint8_t* mask, const double* r,
       QUAGGA_SIMD(reduction(+ : n, sr, srr, sx, sxr))
       for (Index j = 0; j < nc; ++j) {
         const T v = row[j];
-        const double ok =
-            (internal::FiniteOrInt(v) && mrow[j] == 0) ? pw[j] : 0.0;
+        const double ok = (IsValid(v) && mrow[j] == 0) ? pw[j] : 0.0;
         const double vv = ok != 0.0 ? static_cast<double>(v) : 0.0;
         n += ok;
         sr += ok * pr[j];
@@ -153,7 +139,7 @@ void RegressRows(View2D<const T> x, const std::uint8_t* mask, const double* r,
       QUAGGA_SIMD(reduction(+ : n, sr, srr, sx, sxr))
       for (Index j = 0; j < nc; ++j) {
         const T v = row[j];
-        const double ok = internal::FiniteOrInt(v) ? pw[j] : 0.0;
+        const double ok = IsValid(v) ? pw[j] : 0.0;
         const double vv = ok != 0.0 ? static_cast<double>(v) : 0.0;
         n += ok;
         sr += ok * pr[j];

@@ -6,6 +6,7 @@
 #define QUAGGA_BASE_CONFIG_HPP_
 
 #include <cstddef>
+#include <type_traits>
 
 #if defined(_MSC_VER) && !defined(__clang__)
 #define QUAGGA_RESTRICT __restrict
@@ -31,6 +32,23 @@ namespace quagga {
 // Signed index type: OpenMP (and MSVC's OpenMP in particular) wants signed
 // loop variables, and signed arithmetic vectorises at least as well.
 using Index = std::ptrdiff_t;
+
+// False for NaN (NaN marks bad samples). Safe in per-arch kernels.
+template <typename T>
+QUAGGA_ALWAYS_INLINE bool IsValid(T v) noexcept {
+  if constexpr (std::is_floating_point_v<T>) {
+    return v == v;  // no -ffast-math
+  } else {
+    (void)v;
+    return true;
+  }
+}
+
+// False for NaN and infinities, which a sliding sum could never drop again.
+template <typename T>
+QUAGGA_ALWAYS_INLINE bool IsFinite(T v) noexcept {
+  return IsValid(static_cast<T>(v - v));
+}
 
 }  // namespace quagga
 

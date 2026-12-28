@@ -65,7 +65,7 @@ void SubbandMad(View2D<const T> x, const std::uint8_t* mask,
         const T* row = x.row(i) + c0;
         const std::uint8_t* mrow = mask ? mask + i * x.stride + c0 : nullptr;
         for (Index jj = 0; jj < w; ++jj) {
-          if (internal::IsValid(row[jj]) && !(mrow && mrow[jj])) {
+          if (IsValid(row[jj]) && !(mrow && mrow[jj])) {
             buf[static_cast<std::size_t>(jj * maxw + counts[jj]++)] =
                 static_cast<double>(row[jj]);
           }

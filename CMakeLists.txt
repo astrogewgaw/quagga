@@ -109,7 +109,6 @@ target_compile_definitions(quagga_kernels PUBLIC
   QUAGGA_VERSION="${SKBUILD_PROJECT_VERSION_FULL}")
 
 quagga_add_simd_kernels(quagga_kernels
-  src/quagga/statistics/reduce.inst.cpp
   src/quagga/statistics/moments.inst.cpp
   src/quagga/statistics/filter1d.inst.cpp
 )

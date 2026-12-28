@@ -10,6 +10,7 @@ from typing import Any
 import numpy as np
 
 from ._validate import as_mask, norm_window
+from .flag import _blocks
 
 __all__ = ["Pipeline", "Step", "step"]
 
@@ -195,18 +196,20 @@ class Pipeline:
             data: A (nchans, nsamples) array.
             mask: Samples that are flagged already (True = bad), or None.
             block: The number of samples per block; None runs on the whole
-                array.
+                array. A remainder shorter than half a block joins the last one.
             overlap: The number of extra samples on both sides of each block.
-            out: An array that receives the cleaned data (blocked runs only); by
-                default a new one is made.
+            out: An array of the data's shape that receives the cleaned data
+                (blocked runs only); by default a new one is made. Its dtype
+                must be able to hold the result, and it may be the data itself
+                only without overlap.
             nthreads: The number of threads; None uses the OpenMP default.
 
         Returns:
             The tuple (cleaned data, mask).
 
         Raises:
-            ValueError: If the data is not 2-D, or mask, block or overlap is
-                invalid.
+            ValueError: If the data is not 2-D, or mask, block, overlap or out
+                is invalid.
         """
         arr = data if isinstance(data, np.ndarray) else np.asarray(data)
         if arr.ndim != 2:
@@ -216,22 +219,36 @@ class Pipeline:
         nf, nt = arr.shape
         m = as_mask(mask, arr.shape)
         if block is None:
+            if out is not None:
+                raise ValueError("out needs block")
             m = np.zeros(arr.shape, bool) if m is None else m.copy()
             return self._run(np.asarray(arr), m, nthreads, 0)
         b = norm_window(block, name="block")
         ov = int(overlap)
         if ov < 0:
             raise ValueError("overlap must be >= 0")
+        if out is not None:
+            if out.shape != arr.shape:
+                raise ValueError(
+                    f"out has shape {out.shape}; data has {arr.shape}"
+                )
+            if ov and np.may_share_memory(out, arr):
+                raise ValueError("out must not be the data if overlap > 0")
         mask_out = np.zeros(arr.shape, bool)
-        for k, s0 in enumerate(range(0, nt, b)):
-            s1 = min(nt, s0 + b)
+        edges = _blocks(nt, b).tolist() if nt else [0]
+        for k, (s0, s1) in enumerate(zip(edges[:-1], edges[1:], strict=True)):
             lo, hi = max(0, s0 - ov), min(nt, s1 + ov)
             blk = np.ascontiguousarray(arr[:, lo:hi])
             mb = np.zeros(blk.shape, bool) if m is None else m[:, lo:hi].copy()
             y, mb = self._run(blk, mb, nthreads, k + 1)
+            y = np.asarray(y)
             if out is None:
-                out = np.empty((nf, nt), dtype=np.asarray(y).dtype)
-            out[:, s0:s1] = np.asarray(y)[:, s0 - lo : s1 - lo]
+                out = np.empty((nf, nt), dtype=y.dtype)
+            elif not np.can_cast(y.dtype, out.dtype):
+                raise ValueError(
+                    f"out has dtype {out.dtype}, which cannot hold {y.dtype}"
+                )
+            out[:, s0:s1] = y[:, s0 - lo : s1 - lo]
             mask_out[:, s0:s1] = mb[:, s0 - lo : s1 - lo]
         if out is None:
             out = np.empty((nf, 0), dtype=arr.dtype)

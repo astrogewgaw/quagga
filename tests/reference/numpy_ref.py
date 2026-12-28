@@ -224,12 +224,12 @@ def regress(x, r, mask=None):
 
 
 def patch_flat(x, mask=None):
-    """Rows whose valid values are all equal (or none valid), +-1 neighbour."""
+    """Rows whose valid values are all equal (at least one), +-1 neighbour."""
     v = valid_mask(x, mask)
     xf = x.astype(np.float64)
     lo = np.where(v, xf, np.inf).min(1)
     hi = np.where(v, xf, -np.inf).max(1)
-    flat = ~v.any(1) | (lo == hi)
+    flat = v.any(1) & (lo == hi)
     out = flat.copy()
     out[1:] |= flat[:-1]
     out[:-1] |= flat[1:]

@@ -29,16 +29,4 @@
 #define QUAGGA_OMP_FOR(...) QUAGGA_OMP(for __VA_ARGS__)
 #define QUAGGA_OMP_PARALLEL_FOR(...) QUAGGA_OMP(parallel for __VA_ARGS__)
 
-namespace quagga {
-
-inline int ThreadId() noexcept {
-#if defined(_OPENMP)
-  return omp_get_thread_num();
-#else
-  return 0;
-#endif
-}
-
-}  // namespace quagga
-
 #endif  // QUAGGA_BASE_PARALLEL_HPP_

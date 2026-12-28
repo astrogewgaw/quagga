@@ -60,16 +60,12 @@ def test_affine(dtype, out, keep):
         np.testing.assert_allclose(got, y, rtol=1e-6, atol=1e-4, equal_nan=True)
 
 
-def test_affine_defaults_and_inplace():
+def test_affine_defaults():
     x = make((33, 40), np.float32)
     np.testing.assert_array_equal(
         _core.affine(x, None, None, None, None, None, False, 0.0, "float32", 0),
         x,
     )
-    y = x.copy()
-    c = f32(np.arange(33))
-    _core.affine_inplace(y, None, None, None, c, None, False, 0.0, 3)
-    np.testing.assert_allclose(y, x + c[:, None], rtol=1e-6)
     with pytest.raises(ValueError):
         _core.affine(
             x, None, f32(np.ones(5)), None, None, None, False, 0.0, "float32", 0

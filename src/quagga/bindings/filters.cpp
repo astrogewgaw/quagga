@@ -221,25 +221,6 @@ void BindFilters(nb::module_& m) {
       nb::arg("x").noconvert(), nb::arg("radius"), nb::arg("threshold"),
       "IQRM outlier mask of a 1-D statistic (NaN = known bad).");
 
-  m.def(
-      "affine_inplace",
-      [](CArray2D<float> x, const MaskArg& mask, const Vec1D& a, const Vec1D& b,
-         const Vec1D& c, const Vec1D& r, bool keep_masked, double fill,
-         int nthreads) {
-        const std::size_t nr = x.shape(0), nc = x.shape(1);
-        const std::uint8_t* mp = MaskPtr(mask, nr, nc);
-        AffineCoeffs k{OptVec(a, nr, "a"), OptVec(b, nr, "b"),
-                       OptVec(c, nr, "c"), OptVec(r, nc, "r")};
-        nb::gil_scoped_release release;
-        View2D<float> v = ViewMut(x);
-        Affine<float, float>(v, mp, k, keep_masked, fill, 0.0f, v, nthreads);
-      },
-      nb::arg("x").noconvert(), nb::arg("mask").none().noconvert(),
-      nb::arg("a").none().noconvert(), nb::arg("b").none().noconvert(),
-      nb::arg("c").none().noconvert(), nb::arg("r").none().noconvert(),
-      nb::arg("keep_masked"), nb::arg("fill"), nb::arg("nthreads"),
-      "In-place float32 affine transform.");
-
   BindFiltersFor<std::uint8_t>(m);
   BindFiltersFor<std::uint16_t>(m);
   BindFiltersFor<float>(m);

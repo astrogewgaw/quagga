@@ -74,6 +74,16 @@ def _fill_nan(v: np.ndarray) -> np.ndarray:
     return np.where(ok, v, np.median(v[ok]) if ok.any() else 0.0)
 
 
+def _nan_to_mean(x: np.ndarray, nthreads):
+    """Returns (x with channel means for NaNs, where the NaNs were or None)."""
+    if x.size == 0:
+        raise ValueError(f"data is empty; got shape {x.shape}")
+    nan = np.isnan(x) if x.dtype == np.float32 else None
+    if nan is None or not nan.any():
+        return x, None
+    return fill(x, method="mean", nthreads=nthreads), nan
+
+
 # ------------------------------------------------------------------ zero-DM
 def zero_dm(
     data,
@@ -89,19 +99,20 @@ def zero_dm(
     The methods are:
 
     ``"mean"`` (Eatough et al. 2009)
-        Subtract each sample's mean over unflagged channels, ``z[j]``, and add
-        back its average over time: ``x - (z[j] - mean(z))``. Channel levels are
-        kept.
+        Subtract the zero-DM series ``z``, the mean over unflagged channels of
+        ``x`` less each channel's mean over time: ``x - (z - mean(z))``. Channel
+        levels are kept, and flags in part of the band do not shift ``z``.
     ``"median"``
-        The same with the median over channels (robust to narrowband RFI).
+        The same with medians (robust to narrowband RFI).
     ``"regress"`` (after GPTool, A. Chowdhury)
         Subtract each channel's least-squares response to the zero-DM series:
         ``x[i] - slope[i] (z - mean(z))``. Channels that do not follow the
         common-mode signal are left alone.
-    ``"fourier"`` (after jess ``zero_dm_fft``) Zero the lowest Fourier modes of
-        every spectrum across channels and add back each channel's mean over
-        time. Mode 0 alone is ordinary zero-DM; higher modes also remove
-        broadband RFI that varies slowly across the band.
+    ``"fourier"`` (after jess ``zero_dm_fft``)
+        Zero the lowest Fourier modes of every spectrum across channels and add
+        back each channel's mean over time. Mode 0 alone is ordinary zero-DM;
+        higher modes also remove broadband RFI that varies slowly across the
+        band.
 
     Reference: R. P. Eatough et al. 2009, MNRAS 395, 410.
 
@@ -127,17 +138,24 @@ def zero_dm(
         if k != modes or k < 1:
             raise ValueError(f"modes must be a positive integer; got {modes}")
         bp = stats.moments(x, 1, nthreads=nthreads).mean
-        spec = stats.rfft(x, 0, nthreads=nthreads)
+        xf, nan = _nan_to_mean(x, nthreads)
+        spec = stats.rfft(xf, 0, nthreads=nthreads)
         spec[:k] = 0
         y = stats.irfft(spec, nr, 0, nthreads=nthreads)
         y += bp.astype(np.float32)[:, None]
+        if nan is not None:
+            y[nan] = np.nan
         return to_dtype(y, out_dtype(x, dtype), nthreads=nthreads)
-    if method == "mean":
-        z = stats.moments(x, 0, mask=m, nthreads=nthreads).mean
+    if method in ("mean", "regress"):
+        z = stats._zero_dm_series(x, m, nthreads)
     elif method == "median":
-        z = stats.median(x, 0, mask=m, nthreads=nthreads)
-    elif method == "regress":
-        z = stats.moments(x, 0, mask=m, nthreads=nthreads).mean
+        level = np.nan_to_num(stats.median(x, 1, mask=m, nthreads=nthreads))
+        z = stats.median(
+            x.astype(np.float32) - level.astype(np.float32)[:, None],
+            0,
+            mask=m,
+            nthreads=nthreads,
+        )
     else:
         raise ValueError(
             "method must be 'mean', 'median', 'regress' or 'fourier'; "
@@ -206,7 +224,7 @@ def detrend(
         )  # all-flagged windows
         return _finish(y, x, m, dtype, nthreads)
     if method == "zero_dm":
-        z = _fill_nan(stats.moments(x, 0, mask=m, nthreads=nthreads).mean)
+        z = _fill_nan(stats._zero_dm_series(x, m, nthreads))
         s = stats.running_median(
             z[None, :].astype(np.float32),
             w,
@@ -453,10 +471,11 @@ def periodic(
 
     x = as_dynspec(data)
     m = as_mask(mask, x.shape)
+    xf, nan = _nan_to_mean(x, nthreads)
     nc = x.shape[1]
-    ts = _fill_nan(stats.moments(x, 0, mask=m, nthreads=nthreads).mean)
+    ts = _fill_nan(stats._zero_dm_series(x, m, nthreads))
     p = np.abs(np.fft.rfft(ts - ts.mean())) ** 2
-    base = running_median(p, norm_window(window, name="window"))
+    base = running_median(p, norm_window(window), nthreads=nthreads)
     with np.errstate(divide="ignore", invalid="ignore"):
         z = np.where(base > 0, p / base * np.log(2.0), 0.0)
     hits = np.flatnonzero(z > threshold)
@@ -473,13 +492,12 @@ def periodic(
         out = to_dtype(x, out_dtype(x, dtype), nthreads=nthreads)
         out = out.copy() if np.shares_memory(out, x) else out
     else:
-        spec = stats.rfft(x, 1, nthreads=nthreads)
+        spec = stats.rfft(xf, 1, nthreads=nthreads)
         spec[:, bins] = 0
-        out = to_dtype(
-            stats.irfft(spec, nc, 1, nthreads=nthreads),
-            out_dtype(x, dtype),
-            nthreads=nthreads,
-        )
+        y = stats.irfft(spec, nc, 1, nthreads=nthreads)
+        if nan is not None:
+            y[nan] = np.nan
+        out = to_dtype(y, out_dtype(x, dtype), nthreads=nthreads)
     return (out, bins) if return_bins else out
 
 
@@ -521,7 +539,8 @@ def fourier_mad(
     x = as_dynspec(data)
     nr, nc = x.shape
     nt = norm_threads(nthreads)
-    spec = stats.rfft(x, 1, nthreads=nthreads)
+    xf, nan = _nan_to_mean(x, nthreads)
+    spec = stats.rfft(xf, 1, nthreads=nthreads)
     mag = np.abs(spec)
     diff = np.ascontiguousarray(
         mag
@@ -549,9 +568,8 @@ def fourier_mad(
     )
     bad[:, 0] = False
     spec[bad] = 0
-    out = to_dtype(
-        stats.irfft(spec, nc, 1, nthreads=nthreads),
-        out_dtype(x, dtype),
-        nthreads=nthreads,
-    )
+    y = stats.irfft(spec, nc, 1, nthreads=nthreads)
+    if nan is not None:
+        y[nan] = np.nan
+    out = to_dtype(y, out_dtype(x, dtype), nthreads=nthreads)
     return (out, bad) if return_mask else out

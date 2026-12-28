@@ -78,6 +78,15 @@ def _prepare(data, mask):
     return x, m
 
 
+def _min_noise(data) -> float:
+    """Returns the lowest credible noise level: half a count for integers.
+
+    The MAD of coarsely quantised noise is 0 when most samples are equal.
+    """
+    integer = np.issubdtype(np.asarray(data).dtype, np.integer)
+    return 0.5 * stats.MAD_TO_STD if integer else 0.0
+
+
 def _new(flags: np.ndarray, m, shape) -> np.ndarray:
     """Expands flags to the given shape and removes the input mask from them."""
     out = np.empty(shape, dtype=np.bool_)
@@ -112,6 +121,7 @@ def _robust(v: np.ndarray, method: str = "mad") -> tuple[float, float]:
     if method != "histogram":
         raise ValueError(f"method must be 'mad' or 'histogram'; got {method!r}")
     width = 4.0 * rms / v.size ** (1.0 / 3.0)
+    v = v[np.abs(v - med) <= 100.0 * rms]  # bounds the number of bins
     lo = float(v.min())
     nbins = int((float(v.max()) - lo) / width) + 1
     hist = np.bincount(
@@ -156,6 +166,8 @@ def _blocks(nsamples: int, frame: int | None) -> np.ndarray:
     if frame is None:
         return np.array([0, nsamples], dtype=np.int64)
     f = norm_window(frame, name="frame")
+    if nsamples == 0:
+        raise ValueError("data has no samples")
     nb = nsamples // f
     edges = list(range(0, nb * f + 1, f)) if nb else [0]
     rest = nsamples - nb * f
@@ -265,18 +277,20 @@ def _kurtosis_z(kurt, n):
 def _entropy(x: np.ndarray, m) -> np.ndarray:
     """Returns the Shannon entropy (nats) of the values in each row."""
     nr = x.shape[0]
-    if m is None and x.dtype == np.uint8:
+    if x.dtype == np.uint8:
         counts = np.zeros((nr, 256), dtype=np.int64)
         for r0 in range(0, nr, 256):
             blk = x[r0 : r0 + 256].astype(np.int64) + (
                 np.arange(min(256, nr - r0))[:, None] * 256
             )
+            good = blk.ravel() if m is None else blk[~m[r0 : r0 + 256]]
             counts[r0 : r0 + 256] = np.bincount(
-                blk.ravel(), minlength=blk.shape[0] * 256
+                good, minlength=blk.shape[0] * 256
             ).reshape(-1, 256)
         with np.errstate(divide="ignore", invalid="ignore"):
             p = counts / counts.sum(axis=1, keepdims=True)
-            return -np.sum(np.where(p > 0, p * np.log(p), 0.0), axis=1)
+            plogp = np.where(counts == 0, 0.0, p * np.log(p))
+        return np.where(counts.any(axis=1), -plogp.sum(axis=1), np.nan)
     v = x.astype(np.float64)
     if m is not None:
         v = np.where(m, np.nan, v)
@@ -427,7 +441,12 @@ def channels(
                     ]
                 )
             else:
-                trend = bandpass.fit(filled, detrend)
+                threads = (
+                    {"nthreads": nthreads}
+                    if detrend in ("median", "arpls")
+                    else {}
+                )
+                trend = bandpass.fit(filled, detrend, **threads)
             if isinstance(name, str) and name in _RATIO_STATS:
                 with np.errstate(divide="ignore", invalid="ignore"):
                     v = np.where(trend > 0, v / trend - 1.0, v - trend)
@@ -455,6 +474,9 @@ def samples(
     nthreads: int | None = None,
 ) -> np.ndarray:
     """Flags outliers in each channel's time series.
+
+    Noise levels of integer data are taken as at least half a count (scaled as
+    a MAD), so that coarsely quantised data are not flagged wholesale.
 
     After the jess MAD/SAD time filters (``mad_time_cutter``, ``sad_time``).
 
@@ -498,6 +520,7 @@ def samples(
             nthreads=nthreads,
         ),
     )
+    scale = np.maximum(scale, _min_noise(data))
     out = np.empty(x.shape, dtype=bool)
     for b, (c0, c1) in enumerate(zip(edges[:-1], edges[1:], strict=True)):
         out[:, c0:c1] = _outliers(
@@ -527,6 +550,9 @@ def spectra(
     matter. Then, for every time sample and subband, samples far from the
     subband median are flagged. This finds narrowband RFI that is bright for
     part of the time.
+
+    Noise levels of integer data are taken as at least half a count (scaled as
+    a MAD), so that coarsely quantised data are not flagged wholesale.
 
     After jess ``mad_spectra`` / ``mad_spectra_flat`` (MAD filter of
     https://github.com/rohinijoshi06/mad-filter-gpu).
@@ -561,7 +587,7 @@ def spectra(
         if side == "low":
             d = -d
         mads, meds = _core.subband_mad(d, cur, limits, stats.MAD_TO_STD, nt)
-        cut = float(sigma) * mads
+        cut = float(sigma) * np.maximum(mads, _min_noise(data))
         if window is not None and norm_window(window) > 1:
             meds = stats.running_median(
                 meds.astype(np.float32),
@@ -603,8 +629,8 @@ def broadband(
 ) -> np.ndarray:
     """Flags time samples whose zero-DM value is an outlier.
 
-    The zero-DM value is the mean over unflagged channels. Whole time samples
-    (columns) are flagged.
+    The zero-DM value is the mean over unflagged channels, less each channel's
+    mean over time. Whole time samples (columns) are flagged.
 
     After GPTool's time-domain filtering (A. Chowdhury) and filtool's zero-DM
     patch filter (Y. Men).
@@ -630,7 +656,7 @@ def broadband(
     """
     x, m = _prepare(data, mask)
     side = norm_side(side)
-    z = stats.moments(x, 0, mask=m, nthreads=nthreads).mean
+    z = stats._zero_dm_series(x, m, nthreads)
     if window is not None:
         z = z - stats.running_median(
             z[None, :].astype(np.float32),
@@ -816,6 +842,9 @@ def sumthreshold(
        The thresholds start at twice sigma and fall to sigma on the last
        iteration (as AOFlagger / SEEK).
 
+    Noise levels of integer data are taken as at least half a count (scaled as
+    a MAD), so that coarsely quantised data are not flagged wholesale.
+
     The backgrounds are:
 
     ``"gaussian"``
@@ -868,6 +897,8 @@ def sumthreshold(
         if side == "low":
             r = -r
         _, noise = _robust(_subsample(r))
+        if background is not None:  # else constant data would be flagged
+            noise = max(noise, _min_noise(data))  # NaN stays NaN
         if not noise > 0:
             break
         factor = 2.0 ** ((n - 1 - it) / (n - 1)) if n > 1 else 1.0
@@ -930,7 +961,7 @@ def arpls_st(
     data,
     *,
     lam: float = 1e5,
-    line_sigma: float = 2.0,
+    line_sigma: float = 5.0,
     blob_sigma: float = 5.0,
     windows: Sequence[int] = (1, 2, 4, 8, 16, 32, 64),
     rho: float = 1.5,

@@ -1,21 +1,18 @@
 // Copyright 2026 The quagga Authors
 //
-// Bindings for runtime/build queries and internal test kernels.
+// Bindings for runtime/build queries.
 
 #include "quagga/base/runtime.hpp"
 
 #include <nanobind/nanobind.h>
-#include <nanobind/ndarray.h>
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/vector.h>
 
 #include "quagga/bindings/bindings.hpp"
-#include "quagga/bindings/convert.hpp"
-#include "quagga/statistics/reduce.hpp"
 
 namespace quagga::bindings {
 
-void BindRuntime(nb::module_& m) {
+void BindRuntime(nanobind::module_& m) {
   m.def("version", &quagga::Version, "Version string baked in at build time.");
   m.def("compiler", &quagga::Compiler, "Compiler used to build the extension.");
 
@@ -32,20 +29,8 @@ void BindRuntime(nb::module_& m) {
         "Compiled SIMD targets supported by the running CPU, best first.");
   m.def("simd_active_target", &quagga::simd::ActiveTarget,
         "SIMD target currently used by all kernels.");
-  m.def("simd_set_target", &quagga::simd::SetTarget, nb::arg("name"),
+  m.def("simd_set_target", &quagga::simd::SetTarget, nanobind::arg("name"),
         "Force a SIMD target by name, or 'auto' for the best available.");
-
-  // Internal: exercises the dispatch path; used by the test-suite.
-  m.def(
-      "_simd_sum",
-      [](const CArray1D<const float>& x) {
-        const float* p = x.data();
-        const auto n = static_cast<Index>(x.shape(0));
-        nb::gil_scoped_release release;
-        return quagga::Sum(p, n);
-      },
-      nb::arg("x").noconvert(),
-      "Sum of a float32 array (double accumulation).");
 }
 
 }  // namespace quagga::bindings

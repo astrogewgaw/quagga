@@ -43,11 +43,8 @@ def test_zero_dm_matches_oracle(dtype, method):
     m = np.random.default_rng(2).random(x.shape) < 0.05
     got = clean.zero_dm(x, method=method, mask=m)
     xf = np.where(m, np.nan, x.astype(np.float64))
-    z = (
-        np.nanmean(xf, axis=0)
-        if method != "median"
-        else np.nanmedian(xf, axis=0)
-    )
+    centre = np.nanmedian if method == "median" else np.nanmean
+    z = centre(xf - centre(xf, axis=1, keepdims=True), axis=0)
     zc = z - z.mean()
     if method == "regress":
         slope, _ = ref.regress(x.T, zc, m.T)
@@ -56,6 +53,41 @@ def test_zero_dm_matches_oracle(dtype, method):
         y = x - zc[None, :]
     y = np.where(m, x, y)
     assert_out(got, y, dtype)
+
+
+@pytest.mark.parametrize("method", ["mean", "median", "regress"])
+def test_zero_dm_partial_mask_makes_no_step(method):
+    bp = 1 + 0.8 * np.sin(np.linspace(0, np.pi, 128))
+    x = make(128, 4000, seed=20).to_dtype(np.float32)
+    x *= bp.astype(np.float32)[:, None]
+    x[:, 3000] += 50  # a real broadband pulse
+    m = np.zeros(x.shape, bool)
+    m[50:80, 1000:1200] = True  # the bright part of the band
+    y = clean.zero_dm(x, method=method, mask=m)[:50]
+    assert abs(y[:, 1000:1200].mean() - y[:, :900].mean()) < 0.5
+    assert abs(y[:, 3000].mean() - y[:, :900].mean()) < 5
+    if method == "mean":
+        _, bins = clean.periodic(x, mask=m, return_bins=True)
+        _, expected = clean.periodic(x, return_bins=True)
+        np.testing.assert_array_equal(bins, expected)
+
+
+@pytest.mark.parametrize(
+    "fn",
+    [
+        clean.periodic,
+        clean.fourier_mad,
+        lambda x: clean.zero_dm(x, method="fourier"),
+    ],
+)
+def test_fourier_cleaners_keep_nans_local(fn):
+    s = make(64, 2048, seed=21)
+    s.data += 3 * np.sin(2 * np.pi * np.arange(2048) / 64)
+    x = s.to_dtype(np.float32)
+    x[5, 7] = np.nan
+    np.testing.assert_array_equal(np.isnan(fn(x)), np.isnan(x))
+    with pytest.raises(ValueError, match="empty"):
+        fn(np.zeros((4, 0), np.float32))
 
 
 def test_zero_dm_removes_broadband_and_keeps_levels():

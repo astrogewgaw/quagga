@@ -45,22 +45,6 @@ def as_dynspec(data, *, name: str = "data") -> np.ndarray:
     return np.ascontiguousarray(arr)
 
 
-def as_float(
-    data, *, name: str = "data", allow_double: bool = False
-) -> np.ndarray:
-    """Returns a C-contiguous 2-D float32 array.
-
-    With allow_double, float64 input stays float64.
-    """
-    arr = np.asarray(data)
-    if arr.ndim != 2:
-        raise ValueError(
-            f"{name} must be 2-D (nchans, nsamples); got shape {arr.shape}"
-        )
-    dt = np.float64 if allow_double and arr.dtype == np.float64 else np.float32
-    return np.ascontiguousarray(arr, dtype=dt)
-
-
 def as_writable_dynspec(data, *, name: str = "data") -> np.ndarray:
     """Returns the caller's array itself, checked for in-place use.
 
