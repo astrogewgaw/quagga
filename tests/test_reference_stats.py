@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from synth import DynSpec
 
 from quagga import clean, masks, stats
-from synth import DynSpec
 
 pytestmark = pytest.mark.reference
 
@@ -38,7 +38,10 @@ def test_skew_kurtosis_vs_scipy(axis):
     xf = x.astype(np.float64)
     close(m.skew, scipy_stats.skew(xf, axis=axis, bias=True), 1e-7, 1e-9)
     close(
-        m.kurt, scipy_stats.kurtosis(xf, axis=axis, bias=True, fisher=True), 1e-7, 1e-9
+        m.kurt,
+        scipy_stats.kurtosis(xf, axis=axis, bias=True, fisher=True),
+        1e-7,
+        1e-9,
     )
 
 
@@ -84,7 +87,10 @@ def test_running_mean_vs_uniform_filter1d(axis, mode, window):
         x.astype(np.float64), window, axis=axis, mode=mode, cval=1.5
     )
     close(
-        stats.running_mean(x, window, axis, mode=mode, cval=1.5), expected, 1e-5, 1e-5
+        stats.running_mean(x, window, axis, mode=mode, cval=1.5),
+        expected,
+        1e-5,
+        1e-5,
     )
 
 
@@ -96,11 +102,14 @@ def test_correlate1d_vs_ndimage(axis, mode):
     expected = ndimage.correlate1d(
         x.astype(np.float64), w, axis=axis, mode=mode, cval=0.7
     )
-    close(stats.correlate1d(x, w, axis, mode=mode, cval=0.7), expected, 1e-5, 1e-5)
+    close(
+        stats.correlate1d(x, w, axis, mode=mode, cval=0.7), expected, 1e-5, 1e-5
+    )
 
 
 @pytest.mark.parametrize(
-    "window,polyorder,deriv", [(5, 2, 0), (11, 3, 0), (7, 4, 1), (9, 2, 2), (6, 2, 0)]
+    "window,polyorder,deriv",
+    [(5, 2, 0), (11, 3, 0), (7, 4, 1), (9, 2, 2), (6, 2, 0)],
 )
 def test_savgol_coeffs_vs_scipy(window, polyorder, deriv):
     # quagga evaluates the fit at offset window // 2 (the output sample), which
@@ -119,7 +128,9 @@ def test_savgol_coeffs_vs_scipy(window, polyorder, deriv):
 @pytest.mark.parametrize("axis", [0, 1])
 def test_savgol_filter_vs_scipy(mode, axis):
     x = data(np.float32)
-    expected = signal.savgol_filter(x.astype(np.float64), 11, 3, axis=axis, mode=mode)
+    expected = signal.savgol_filter(
+        x.astype(np.float64), 11, 3, axis=axis, mode=mode
+    )
     close(stats.savgol_filter(x, 11, 3, axis, mode=mode), expected, 1e-5, 1e-4)
 
 
@@ -168,7 +179,7 @@ def test_gaussian_filter_vs_jess():
     expected = st.gaussian_filter(
         x, mask, kernel_m=40, kernel_n=20, sigma_m=0.5, sigma_n=0.5
     )
-    # jess is time-major; quagga takes (nchans, nsamples) and (freq, time) sizes.
+    # jess is time-major; quagga takes (nchans, nsamples), (freq, time).
     got = stats.gaussian_filter(
         x.T.astype(np.float32), (0.5, 0.5), size=(40, 20), mask=mask.T
     ).T

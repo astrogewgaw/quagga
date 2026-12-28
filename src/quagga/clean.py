@@ -46,7 +46,7 @@ def _f32(v) -> np.ndarray | None:
 
 
 def _affine(x, m, a, b, c, r, dtype, nthreads, keep_masked=True) -> np.ndarray:
-    """out[i, j] = a[i] x + b[i] r[j] + c[i] (masked samples kept)."""
+    """Returns a[i] x[i, j] + b[i] r[j] + c[i], with masked samples kept."""
     return _core.affine(
         x,
         m,
@@ -62,13 +62,14 @@ def _affine(x, m, a, b, c, r, dtype, nthreads, keep_masked=True) -> np.ndarray:
 
 
 def _finish(y: np.ndarray, x: np.ndarray, m, dtype, nthreads) -> np.ndarray:
-    """float32 result -> output dtype, with masked samples restored from x."""
+    """Converts float32 to the output dtype and restores masked samples."""
     if m is not None:
         y[m] = x[m]
     return to_dtype(y, out_dtype(x, dtype), nthreads=nthreads)
 
 
 def _fill_nan(v: np.ndarray) -> np.ndarray:
+    """Replaces non-finite values with the median of the finite ones."""
     ok = np.isfinite(v)
     return np.where(ok, v, np.median(v[ok]) if ok.any() else 0.0)
 
@@ -83,27 +84,40 @@ def zero_dm(
     dtype=None,
     nthreads: int | None = None,
 ) -> np.ndarray:
-    """Remove the common-mode (zero-DM) signal shared by all channels.
+    """Removes the common-mode (zero-DM) signal shared by all channels.
 
-    ``method``:
+    The methods are:
 
     ``"mean"`` (Eatough et al. 2009)
         Subtract each sample's mean over unflagged channels, ``z[j]``, and add
-        back its average over time: ``x - (z[j] - mean(z))``. Channel levels
-        are kept.
+        back its average over time: ``x - (z[j] - mean(z))``. Channel levels are
+        kept.
     ``"median"``
         The same with the median over channels (robust to narrowband RFI).
     ``"regress"`` (after GPTool, A. Chowdhury)
         Subtract each channel's least-squares response to the zero-DM series:
-        ``x[i] - slope[i] (z - mean(z))``; channels that do not follow the
+        ``x[i] - slope[i] (z - mean(z))``. Channels that do not follow the
         common-mode signal are left alone.
-    ``"fourier"`` (after jess ``zero_dm_fft``)
-        Zero the lowest ``modes`` Fourier modes of every spectrum across
-        channels and add back each channel's mean over time. Mode 0 alone is
-        ordinary zero-DM; higher modes also remove broadband RFI that varies
-        slowly across the band. The mask is not used.
+    ``"fourier"`` (after jess ``zero_dm_fft``) Zero the lowest Fourier modes of
+        every spectrum across channels and add back each channel's mean over
+        time. Mode 0 alone is ordinary zero-DM; higher modes also remove
+        broadband RFI that varies slowly across the band.
 
-    References: R. P. Eatough et al. 2009, MNRAS 395, 410.
+    Reference: R. P. Eatough et al. 2009, MNRAS 395, 410.
+
+    Args:
+        data: A (nchans, nsamples) array.
+        method: "mean", "median", "regress" or "fourier".
+        modes: The number of modes to zero, for "fourier".
+        mask: Flagged samples (True = bad), or None. Not used by "fourier".
+        dtype: The output dtype; None keeps the input dtype.
+        nthreads: The number of threads; None uses the OpenMP default.
+
+    Returns:
+        The cleaned data. Flagged samples are unchanged, except by "fourier".
+
+    Raises:
+        ValueError: If method or modes is invalid.
     """
     x = as_dynspec(data)
     m = as_mask(mask, x.shape)
@@ -126,7 +140,8 @@ def zero_dm(
         z = stats.moments(x, 0, mask=m, nthreads=nthreads).mean
     else:
         raise ValueError(
-            f"method must be 'mean', 'median', 'regress' or 'fourier'; got {method!r}"
+            "method must be 'mean', 'median', 'regress' or 'fourier'; "
+            f"got {method!r}"
         )
     z = _fill_nan(z)  # samples flagged in every channel
     zc = z - z.mean()
@@ -148,25 +163,41 @@ def detrend(
     dtype=None,
     nthreads: int | None = None,
 ) -> np.ndarray:
-    """Remove slow variations along time, keeping each channel's level.
+    """Removes slow variations along time, keeping each channel's level.
 
-    ``method``:
+    The methods are:
 
     ``"median"``
-        Subtract each channel's running median over ``window`` samples
-        (reflected at the ends) and add back the channel's median.
+        Subtract each channel's running median (reflected at the ends) and add
+        back the channel's median.
     ``"zero_dm"`` (after filtool ``BaseLine``, Y. Men; STRIPE)
-        Smooth the zero-DM series (mean over unflagged channels) with a
-        running median of ``window`` samples (windows truncated at the ends),
-        fit each channel to it by least squares and subtract the fitted
-        variation: ``x[i] - slope[i] (s - mean(s))``. Cheaper, and follows
-        baseline changes common to all channels with per-channel gains.
+        Smooth the zero-DM series (mean over unflagged channels) with a running
+        median (windows truncated at the ends), fit each channel to it by least
+        squares and subtract the fitted variation: ``x[i] - slope[i] (s -
+        mean(s))``. Cheaper, and follows baseline changes common to all channels
+        with per-channel gains.
+
+    Args:
+        data: A (nchans, nsamples) array.
+        window: The length of the running median in samples.
+        method: "median" or "zero_dm".
+        mask: Flagged samples (True = bad), or None.
+        dtype: The output dtype; None keeps the input dtype.
+        nthreads: The number of threads; None uses the OpenMP default.
+
+    Returns:
+        The cleaned data, with flagged samples unchanged.
+
+    Raises:
+        ValueError: If method or window is invalid.
     """
     x = as_dynspec(data)
     m = as_mask(mask, x.shape)
     w = norm_window(window)
     if method == "median":
-        base = stats.running_median(x, w, 1, mode="reflect", mask=m, nthreads=nthreads)
+        base = stats.running_median(
+            x, w, 1, mode="reflect", mask=m, nthreads=nthreads
+        )
         level = stats.median(x, 1, mask=m, nthreads=nthreads)
         y = x.astype(np.float32) - base
         y += _fill_nan(level).astype(np.float32)[:, None]
@@ -196,12 +227,19 @@ def detrend(
 def normalize(
     data, *, robust: bool = False, mask=None, nthreads: int | None = None
 ) -> np.ndarray:
-    """Scale every channel to zero centre and unit spread (float32).
+    """Scales every channel to zero centre and unit spread.
 
-    The centre and spread are the mean and standard deviation of the
-    unflagged samples, or with ``robust`` the median and normal-scaled MAD.
-    Channels with zero spread are only centred. Every sample (flagged ones
-    too) is transformed.
+    Channels with zero spread are only centred.
+
+    Args:
+        data: A (nchans, nsamples) array.
+        robust: Use the median and normal-scaled MAD of the unflagged samples,
+            rather than their mean and standard deviation.
+        mask: Flagged samples (True = bad), or None.
+        nthreads: The number of threads; None uses the OpenMP default.
+
+    Returns:
+        A float32 array. Every sample is transformed, flagged ones too.
     """
     x = as_dynspec(data)
     m = as_mask(mask, x.shape)
@@ -215,7 +253,14 @@ def normalize(
     spread = np.where(spread > 0, spread, 1.0)
     centre = np.nan_to_num(centre)
     return _affine(
-        x, None, 1.0 / spread, None, -centre / spread, None, np.float32, nthreads
+        x,
+        None,
+        1.0 / spread,
+        None,
+        -centre / spread,
+        None,
+        np.float32,
+        nthreads,
     )
 
 
@@ -228,9 +273,20 @@ def rescale(
     mask=None,
     nthreads: int | None = None,
 ) -> np.ndarray:
-    """Linearly map the data so that its overall mean and standard deviation
-    (over unflagged samples) become ``mean`` and ``std``, then convert to
-    ``dtype`` (e.g. 8-bit output centred on 64 with an rms of 3)."""
+    """Maps the data linearly to a given overall mean and standard deviation.
+
+    Args:
+        data: A (nchans, nsamples) array.
+        mean: The new mean over all unflagged samples.
+        std: The new standard deviation over all unflagged samples.
+        dtype: The output dtype.
+        mask: Flagged samples (True = bad), or None.
+        nthreads: The number of threads; None uses the OpenMP default.
+
+    Returns:
+        The rescaled data: by default, 8-bit data centred on 64 with an rms of
+        3.
+    """
     x = as_dynspec(data)
     m = as_mask(mask, x.shape)
     mom = stats.moments(x, 1, mask=m, nthreads=nthreads)
@@ -267,29 +323,45 @@ def fill(
     inplace: bool = False,
     nthreads: int | None = None,
 ) -> np.ndarray:
-    """Replace flagged samples (``mask`` True, and NaNs in float data).
+    """Replaces flagged samples, and NaNs in float data.
 
-    ``method``:
+    The methods are:
 
     ``"constant"``
-        ``value``.
+        The given value.
     ``"mean"`` / ``"median"``
         The channel's mean / median over its unflagged samples.
     ``"noise"``
-        Gaussian noise with the channel's unflagged mean and standard
-        deviation. Random numbers are a pure function of ``(seed, channel,
-        sample)``, so output is reproducible and independent of ``nthreads``.
+        Gaussian noise with the channel's unflagged mean and standard deviation.
+        Random numbers are a pure function of (seed, channel, sample), so the
+        output is reproducible and independent of nthreads.
 
     Fully flagged channels use the median of the other channels' statistics.
-    Integer data is rounded half-to-even and clipped. ``mask`` may also be
-    per channel ``(nchans,)`` or per sample ``(1, nsamples)``.
+    Integer data is rounded half-to-even and clipped.
 
-    With ``inplace=True`` ``data`` must be a C-contiguous, writable uint8,
-    uint16 or float32 array and is modified directly; otherwise a copy is
-    returned.
+    Args:
+        data: A (nchans, nsamples) array. With inplace, it must be a
+            C-contiguous, writable uint8, uint16 or float32 array.
+        mask: Flagged samples (True = bad), or None. May also be per channel,
+            (nchans,), or per sample, (1, nsamples).
+        method: "constant", "mean", "median" or "noise".
+        value: The replacement for "constant".
+        seed: The random seed for "noise".
+        inplace: Modify data directly rather than a copy.
+        nthreads: The number of threads; None uses the OpenMP default.
+
+    Returns:
+        The filled data (data itself with inplace).
+
+    Raises:
+        ValueError: If method, mask or seed is invalid, or data cannot be
+            modified in place.
+        TypeError: If data has the wrong type or dtype for inplace.
     """
     if method not in FILL_METHODS:
-        raise ValueError(f"method must be one of {FILL_METHODS}; got {method!r}")
+        raise ValueError(
+            f"method must be one of {FILL_METHODS}; got {method!r}"
+        )
     if inplace:
         x = as_writable_dynspec(data)
     else:
@@ -305,8 +377,21 @@ def fill(
 def to_dtype(
     data, dtype, *, nan_value: int = 0, nthreads: int | None = None
 ) -> np.ndarray:
-    """Round half-to-even and clip to ``uint8``/``uint16`` (NaN becomes
-    ``nan_value``); ``float32`` returns float32 (no copy if already float32)."""
+    """Converts data to a kernel dtype.
+
+    Args:
+        data: A (nchans, nsamples) array.
+        dtype: uint8 or uint16 (round half-to-even and clip), or float32 (no
+            copy if the data is float32 already).
+        nan_value: What NaN becomes in integer output.
+        nthreads: The number of threads; None uses the OpenMP default.
+
+    Returns:
+        The converted data.
+
+    Raises:
+        TypeError: If dtype is not uint8, uint16 or float32.
+    """
     dtype = np.dtype(dtype)
     x = np.asarray(data)
     if dtype == np.float32:
@@ -332,23 +417,37 @@ def periodic(
     return_bins: bool = False,
     nthreads: int | None = None,
 ):
-    """Remove periodic broadband RFI (after RFIClean, Maan et al. 2021).
+    """Removes periodic broadband RFI (after RFIClean, Maan et al. 2021).
 
-    1. Power spectrum of the zero-DM series (mean over unflagged channels).
-    2. Normalise it by a running median over ``window`` Fourier bins (which
-       follows red noise) and scale by ``ln 2``, so noise powers are about
-       Exp(1): ``P(z > t) = exp(-t)``. Bins from ``min_bin`` upwards with
-       ``z > threshold`` (default 15: ~1e-3 false bins per 4096-bin spectrum)
-       are periodic RFI.
-    3. Zero those bins (and ``width`` neighbours each side) in the Fourier
-       transform of every channel and transform back.
+    1. Take the power spectrum of the zero-DM series (mean over unflagged
+       channels).
+    2. Normalise it by a running median over Fourier bins (which follows red
+       noise) and scale by ``ln 2``, so noise powers are about Exp(1):
+       ``P(z > t) = exp(-t)``. Bins above the threshold are periodic RFI.
+    3. Zero those bins in the Fourier transform of every channel and transform
+       back.
 
     Flagged samples are used as they are by the per-channel transforms; fill
-    them first if they hold large values. With ``return_bins`` also returns
-    the excised bin indices (bin ``k`` is ``k / (nsamples * tsamp)`` Hz).
+    them first if they hold large values.
 
     Reference: Y. Maan, J. van Leeuwen & D. Vohl 2021, A&A 650, A80 (an
     independent implementation of the idea, not a port).
+
+    Args:
+        data: A (nchans, nsamples) array.
+        threshold: The cut on the normalised power. The default gives about 1e-3
+            false bins per 4096-bin spectrum.
+        window: The length of the running median in Fourier bins.
+        width: The number of neighbours to zero on each side of a bin.
+        min_bin: The lowest bin to consider.
+        mask: Flagged samples (True = bad), or None.
+        dtype: The output dtype; None keeps the input dtype.
+        return_bins: Also return the zeroed bins.
+        nthreads: The number of threads; None uses the OpenMP default.
+
+    Returns:
+        The cleaned data, or with return_bins the tuple (data, bins). Bin ``k``
+        is ``k / (nsamples * tsamp)`` Hz.
     """
     from .bandpass import median as running_median
 
@@ -365,7 +464,9 @@ def periodic(
     if width > 0 and bins.size:
         bins = np.unique(
             np.clip(
-                (bins[:, None] + np.arange(-width, width + 1)).ravel(), 1, p.size - 1
+                (bins[:, None] + np.arange(-width, width + 1)).ravel(),
+                1,
+                p.size - 1,
             )
         )
     if bins.size == 0:
@@ -392,19 +493,30 @@ def fourier_mad(
     return_mask: bool = False,
     nthreads: int | None = None,
 ):
-    """Remove periodic narrowband RFI with MAD outliers in Fourier space
-    (after jess ``fft_mad``, J. Kania).
+    """Removes periodic narrowband RFI with MAD outliers in Fourier space.
 
-    1. ``|rfft|`` of every channel's time series; subtract each channel's
-       median magnitude.
-    2. In subbands of about ``chans_per_subband`` channels, the median and
-       normal-scaled MAD across channels at every Fourier frequency, smoothed
-       along frequency by a running median of ``window`` bins.
-    3. Coefficients more than ``sigma`` MADs from the median are zeroed (the
-       zero frequency never) and the inverse transform taken.
+    1. Take ``|rfft|`` of every channel's time series and subtract each
+       channel's median magnitude.
+    2. In subbands of channels, find the median and normal-scaled MAD across
+       channels at every Fourier frequency, smoothed along frequency by a
+       running median.
+    3. Zero the outlying coefficients (never the zero frequency) and transform
+       back.
 
-    With ``return_mask`` also returns the flagged coefficients, shape
-    ``(nchans, nsamples // 2 + 1)``.
+    After jess ``fft_mad`` (J. Kania).
+
+    Args:
+        data: A (nchans, nsamples) array.
+        sigma: The cut, in normal-scaled MADs from the median.
+        chans_per_subband: The approximate number of channels per subband.
+        window: The length of the running median in Fourier bins.
+        dtype: The output dtype; None keeps the input dtype.
+        return_mask: Also return the zeroed coefficients.
+        nthreads: The number of threads; None uses the OpenMP default.
+
+    Returns:
+        The cleaned data, or with return_mask the tuple (data, mask), where mask
+        has shape (nchans, nsamples // 2 + 1).
     """
     x = as_dynspec(data)
     nr, nc = x.shape
@@ -412,7 +524,8 @@ def fourier_mad(
     spec = stats.rfft(x, 1, nthreads=nthreads)
     mag = np.abs(spec)
     diff = np.ascontiguousarray(
-        mag - stats.median(mag, 1, nthreads=nthreads).astype(np.float32)[:, None]
+        mag
+        - stats.median(mag, 1, nthreads=nthreads).astype(np.float32)[:, None]
     )
     limits = stats.subband_limits(nr, chans_per_subband)
     mads, meds = _core.subband_mad(diff, None, limits, stats.MAD_TO_STD, nt)

@@ -11,6 +11,25 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # The version comes from the tags.
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install tools
+        run: |
+          pip install numpy nanobind "scikit-build-core[pyproject]" setuptools-scm \
+            ruff==0.17.8 cpplint==2.0.2 clang-format==23.1.8 clang-tidy
+          sudo apt-get update && sudo apt-get install -y just ninja-build
+      - name: Build (for compile_commands.json)
+        run: pip install --no-build-isolation -ve .
+      - name: Lint
+        run: just lint
+
   test:
     name: ${{ matrix.os }} / ${{ matrix.compiler }} / py${{ matrix.python }}
     runs-on: ${{ matrix.os }}
@@ -26,6 +45,8 @@ jobs:
           - { os: windows-latest, compiler: msvc, python: "3.12" }
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # The version comes from the tags.
 
       - uses: actions/setup-python@v7
         with:

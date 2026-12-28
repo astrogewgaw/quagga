@@ -1,13 +1,12 @@
-"""Smooth fits across channels: bandpass shapes and trends of per-channel
-statistics.
+"""Smooth fits across channels: bandpass shapes and trends of statistics.
 
-Every function fits each 1-D lane (a 1-D array, or every row of a 2-D
-array) and returns the fitted curve with the same shape. Points flagged in
-``mask`` (True = bad) or NaN are excluded from the fit.
+Every function fits each 1-D lane (a 1-D array, or every row of a 2-D array)
+and returns the fitted curve with the same shape. Points flagged in mask
+(True = bad) or NaN are excluded from the fit.
 
 * :func:`median` — running median (robust, follows any shape).
-* :func:`poly`, :func:`cheb` — polynomial / Chebyshev series with one round
-  of outlier clipping.
+* :func:`poly`, :func:`cheb` — polynomial / Chebyshev series with one round of
+  outlier clipping.
 * :func:`bspline` — cubic B-spline with a Huber loss.
 * :func:`arpls` — asymmetrically reweighted penalized least squares, which
   passes under peaks (Baek et al. 2015); a banded C++ solver, parallel over
@@ -41,7 +40,7 @@ _MAD_TO_STD = 1.482602218505602
 
 
 def _lanes(values, mask):
-    """(2-D float64 values, 2-D bool exclusions, was_1d)."""
+    """Returns (2-D values, 2-D bool exclusions, whether input was 1-D)."""
     v = np.asarray(values, dtype=np.float64)
     one = v.ndim == 1
     if v.ndim not in (1, 2):
@@ -66,9 +65,19 @@ def _per_lane(values, mask, fn) -> np.ndarray:
 def median(
     values, width: int = 31, *, mask=None, nthreads: int | None = None
 ) -> np.ndarray:
-    """Running median of ``width`` channels (mirror edges), ignoring
-    flagged/NaN points. Gaps wider than the window are filled by linear
-    interpolation."""
+    """Fits a running median with mirrored edges.
+
+    Gaps wider than the window are filled by linear interpolation.
+
+    Args:
+        values: A 1-D array, or a 2-D array of lanes.
+        width: The window length in channels.
+        mask: Points to exclude (True = bad), or None.
+        nthreads: The number of threads; None uses the OpenMP default.
+
+    Returns:
+        The fit, a float64 array of the same shape as values.
+    """
     v2, bad, one = _lanes(values, mask)
     out = stats.running_median(
         v2.astype(np.float32),
@@ -89,7 +98,9 @@ def median(
 def _clipped(series_fit, chans_per_fit: int, clip: float):
     def run(y, ok):
         x = np.arange(y.size, dtype=np.float64)
-        order = max(y.size // norm_window(chans_per_fit, name="chans_per_fit"), 0)
+        order = max(
+            y.size // norm_window(chans_per_fit, name="chans_per_fit"), 0
+        )
         order = min(order, int(ok.sum()) - 1)
         first = series_fit(x[ok], y[ok], order)
         r = y - first(x)
@@ -108,15 +119,28 @@ def _clipped(series_fit, chans_per_fit: int, clip: float):
 def poly(
     values, chans_per_fit: int = 200, *, clip: float | None = 6.0, mask=None
 ) -> np.ndarray:
-    """Least-squares polynomial of order ``nchans // chans_per_fit`` (fitted
-    on a scaled channel axis for conditioning), refitted without points more
-    than ``clip`` normal-scaled MADs from the median residual (``None``: no
-    refit)."""
+    """Fits a least-squares polynomial with one round of outlier clipping.
+
+    The order is ``nchans // chans_per_fit``, fitted on a scaled channel axis
+    for conditioning.
+
+    Args:
+        values: A 1-D array, or a 2-D array of lanes.
+        chans_per_fit: The number of channels per polynomial order.
+        clip: Refit without points more than this many normal-scaled MADs from
+            the median residual; None disables the refit.
+        mask: Points to exclude (True = bad), or None.
+
+    Returns:
+        The fit, a float64 array of the same shape as values.
+    """
     return _per_lane(
         values,
         mask,
         _clipped(
-            lambda c, v, k: np.polynomial.Polynomial.fit(c, v, k), chans_per_fit, clip
+            lambda c, v, k: np.polynomial.Polynomial.fit(c, v, k),
+            chans_per_fit,
+            clip,
         ),
     )
 
@@ -124,13 +148,27 @@ def poly(
 def cheb(
     values, chans_per_fit: int = 100, *, clip: float | None = 6.0, mask=None
 ) -> np.ndarray:
-    """Chebyshev series of order ``nchans // chans_per_fit`` with one round of
-    outlier clipping, as :func:`poly`; better conditioned at high orders."""
+    """Fits a Chebyshev series with one round of outlier clipping.
+
+    Like :func:`poly`, but better conditioned at high orders.
+
+    Args:
+        values: A 1-D array, or a 2-D array of lanes.
+        chans_per_fit: The number of channels per order of the series.
+        clip: Refit without points more than this many normal-scaled MADs from
+            the median residual; None disables the refit.
+        mask: Points to exclude (True = bad), or None.
+
+    Returns:
+        The fit, a float64 array of the same shape as values.
+    """
     return _per_lane(
         values,
         mask,
         _clipped(
-            lambda c, v, k: np.polynomial.Chebyshev.fit(c, v, k), chans_per_fit, clip
+            lambda c, v, k: np.polynomial.Chebyshev.fit(c, v, k),
+            chans_per_fit,
+            clip,
         ),
     )
 
@@ -144,19 +182,34 @@ def arpls(
     mask=None,
     nthreads: int | None = None,
 ) -> np.ndarray:
-    """arPLS baseline of a 1-D array or of every row of a 2-D array.
+    """Fits an arPLS baseline.
 
-    Asymmetrically reweighted penalized least squares (Baek et al. 2015,
-    Analyst 140, 250; used for RFI by Zeng et al. 2021, MNRAS 500, 2969):
-    repeatedly solve ``(W + lam D'D) z = W y`` (``D`` = second differences)
-    and reweight with a logistic function of the negative residuals, which
-    lets the fit pass under peaks (RFI) but through noise. Larger ``lam``
-    gives a smoother baseline; iteration stops when the weights change by
-    less than ``ratio`` (relative norm) or after ``itermax`` solves.
+    Asymmetrically reweighted penalized least squares: repeatedly solves
+    ``(W + lam D'D) z = W y`` (``D`` = second differences) and reweights with a
+    logistic function of the negative residuals, which lets the fit pass under
+    peaks (RFI) but through noise.
 
     The pentadiagonal systems are solved by banded Cholesky in O(n), rows in
-    parallel, in float64. Points flagged in ``mask`` (or NaN) get weight 0
-    throughout and are excluded from the residual statistics.
+    parallel, in float64. Excluded points have weight 0 throughout and do not
+    enter the residual statistics.
+
+    References: S.-J. Baek et al. 2015, Analyst 140, 250; used for RFI by Q.
+    Zeng et al. 2021, MNRAS 500, 2969.
+
+    Args:
+        values: A 1-D array, or a 2-D array of lanes.
+        lam: The smoothness; larger values give a smoother baseline.
+        ratio: Stop when the weights change by less than this (relative norm).
+        itermax: The maximum number of solves.
+        mask: Points to exclude (True = bad), or None.
+        nthreads: The number of threads; None uses the OpenMP default.
+
+    Returns:
+        The fit, a float64 array of the same shape as values.
+
+    Raises:
+        ValueError: If values is not 1-D or 2-D, or lam or itermax is not
+            positive.
     """
     v = np.asarray(values, dtype=np.float64)
     one = v.ndim == 1
@@ -173,19 +226,34 @@ def arpls(
 
 
 def _knot_vector(n: int, nknots: int, k: int = 3) -> np.ndarray:
-    """Knots of an interpolating spline through ``nknots`` equally spaced
-    sites on ``[0, n]`` (``scipy.interpolate.splrep`` with ``s=0``): the end
-    sites repeated ``k + 1`` times, interior sites ``x[2:-2]`` (not-a-knot)."""
+    """Returns the knots of an interpolating spline on [0, n].
+
+    As ``scipy.interpolate.splrep`` with ``s=0``, for nknots equally spaced
+    sites: the end sites repeated ``k + 1`` times, and the interior sites
+    ``x[2:-2]`` (not-a-knot).
+    """
     x = np.linspace(0.0, float(n), nknots)
     return np.concatenate(
-        [[x[0]] * (k + 1), x[(k + 1) // 2 : nknots - (k + 1) // 2], [x[-1]] * (k + 1)]
+        [
+            [x[0]] * (k + 1),
+            x[(k + 1) // 2 : nknots - (k + 1) // 2],
+            [x[-1]] * (k + 1),
+        ]
     )
 
 
 def bspline_basis(x, t, k: int = 3) -> np.ndarray:
-    """B-spline basis matrix ``B[i, j] = B_{j,k}(x[i])`` for knot vector ``t``
-    (Cox–de Boor recursion); ``len(t) - k - 1`` columns. The right end of the
-    knot span is included in the last interval."""
+    """Evaluates a B-spline basis with the Cox-de Boor recursion.
+
+    Args:
+        x: The points to evaluate at. The right end of the knot span belongs to
+            the last interval.
+        t: The knot vector.
+        k: The degree of the splines.
+
+    Returns:
+        The matrix ``B[i, j] = B_{j,k}(x[i])``, with ``len(t) - k - 1`` columns.
+    """
     x = np.asarray(x, dtype=np.float64)
     t = np.asarray(t, dtype=np.float64)
     nb = len(t) - k - 1
@@ -217,13 +285,23 @@ def bspline(
     max_iter: int = 100,
     mask=None,
 ) -> np.ndarray:
-    """Robust cubic B-spline fit.
+    """Fits a robust cubic B-spline.
 
-    ``nchans // chans_per_fit`` (at least 4) equally spaced knots; the
-    spline coefficients are fitted with a Huber loss (``epsilon`` in units of
-    a robust residual scale, re-estimated from the MAD each step) by
-    iteratively reweighted least squares with a small ridge ``alpha`` on the
-    coefficients.
+    The spline has ``nchans // chans_per_fit`` (at least 4) equally spaced
+    knots. Its coefficients are fitted with a Huber loss by iteratively
+    reweighted least squares.
+
+    Args:
+        values: A 1-D array, or a 2-D array of lanes.
+        chans_per_fit: The number of channels per knot.
+        epsilon: Where the Huber loss becomes linear, in units of a robust
+            residual scale that is re-estimated from the MAD at each step.
+        alpha: A small ridge penalty on the coefficients.
+        max_iter: The maximum number of reweighting steps.
+        mask: Points to exclude (True = bad), or None.
+
+    Returns:
+        The fit, a float64 array of the same shape as values.
     """
 
     def run(y, ok):
@@ -232,21 +310,23 @@ def bspline(
         design = np.column_stack(
             [
                 np.ones(n),
-                bspline_basis(np.arange(n, dtype=np.float64), _knot_vector(n, nk)),
+                bspline_basis(
+                    np.arange(n, dtype=np.float64), _knot_vector(n, nk)
+                ),
             ]
         )
-        X, yy = design[ok], y[ok]
-        ridge = np.full(X.shape[1], float(alpha))
+        x, yy = design[ok], y[ok]
+        ridge = np.full(x.shape[1], float(alpha))
         ridge[0] = 0.0
         w = np.ones(yy.size)
-        coef = np.zeros(X.shape[1])
+        coef = np.zeros(x.shape[1])
         for _ in range(int(max_iter)):
             sw = np.sqrt(w)
-            A = X * sw[:, None]
+            a = x * sw[:, None]
             new = np.linalg.lstsq(
-                A.T @ A + np.diag(ridge), A.T @ (sw * yy), rcond=None
+                a.T @ a + np.diag(ridge), a.T @ (sw * yy), rcond=None
             )[0]
-            r = yy - X @ new
+            r = yy - x @ new
             scale = np.median(np.abs(r - np.median(r))) * _MAD_TO_STD
             if not scale > 0:
                 coef = new
@@ -275,10 +355,27 @@ METHODS: dict[str, Callable[..., np.ndarray]] = {
 
 
 def fit(
-    values, method: str | Callable[..., np.ndarray] = "median", *, mask=None, **kwargs
+    values,
+    method: str | Callable[..., np.ndarray] = "median",
+    *,
+    mask=None,
+    **kwargs,
 ) -> np.ndarray:
-    """Fit ``values`` with a method from :data:`METHODS` (or a callable taking
-    ``(values, mask=...)``); ``kwargs`` go to the method."""
+    """Fits values with a method given by name.
+
+    Args:
+        values: A 1-D array, or a 2-D array of lanes.
+        method: A key of :data:`METHODS`, or a callable that takes
+            ``(values, mask=...)``.
+        mask: Points to exclude (True = bad), or None.
+        **kwargs: Further arguments for the method.
+
+    Returns:
+        The fit, a float64 array of the same shape as values.
+
+    Raises:
+        ValueError: If the method is unknown.
+    """
     if callable(method):
         return np.asarray(method(values, mask=mask, **kwargs), dtype=np.float64)
     try:

@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-
-from quagga import clean, stats
 from reference import numpy_ref as ref
 from synth import DynSpec
+
+from quagga import clean, stats
 
 DTYPES = [np.uint8, np.uint16, np.float32]
 
@@ -36,12 +36,18 @@ def assert_out(got, y, dtype):
 @pytest.mark.parametrize("dtype", DTYPES)
 @pytest.mark.parametrize("method", ["mean", "median", "regress"])
 def test_zero_dm_matches_oracle(dtype, method):
-    s = make(seed=1, bandpass=np.linspace(0.5, 1.5, 64)).impulse([10, 500], amplitude=4)
+    s = make(seed=1, bandpass=np.linspace(0.5, 1.5, 64)).impulse(
+        [10, 500], amplitude=4
+    )
     x = s.to_dtype(dtype)
     m = np.random.default_rng(2).random(x.shape) < 0.05
     got = clean.zero_dm(x, method=method, mask=m)
     xf = np.where(m, np.nan, x.astype(np.float64))
-    z = np.nanmean(xf, axis=0) if method != "median" else np.nanmedian(xf, axis=0)
+    z = (
+        np.nanmean(xf, axis=0)
+        if method != "median"
+        else np.nanmedian(xf, axis=0)
+    )
     zc = z - z.mean()
     if method == "regress":
         slope, _ = ref.regress(x.T, zc, m.T)
@@ -67,7 +73,9 @@ def test_zero_dm_fourier_matches_numpy():
     got = clean.zero_dm(x, method="fourier", modes=3)
     f = np.fft.rfft(x.astype(np.float64), axis=0)
     f[:3] = 0
-    y = np.fft.irfft(f, 48, axis=0) + x.astype(np.float64).mean(axis=1, keepdims=True)
+    y = np.fft.irfft(f, 48, axis=0) + x.astype(np.float64).mean(
+        axis=1, keepdims=True
+    )
     np.testing.assert_allclose(got, y, atol=1e-3)
     with pytest.raises(ValueError):
         clean.zero_dm(x, method="fourier", modes=0)
@@ -154,7 +162,9 @@ def test_fill_replaces_only_flagged(flagged, method):
 
 def test_fill_statistics(flagged):
     data, mask = flagged
-    good = np.delete(np.where(mask, np.nan, data.astype(np.float64)), 10, axis=0)
+    good = np.delete(
+        np.where(mask, np.nan, data.astype(np.float64)), 10, axis=0
+    )
     chan_mean = np.nanmean(good, axis=1)
     out = clean.fill(data, mask, "mean")
     assert (out[3, 100:200] == np.rint(chan_mean[3])).all()
@@ -162,7 +172,9 @@ def test_fill_statistics(flagged):
     noisy = clean.fill(data, mask, "noise", seed=1)
     filled = noisy[:, 100:200].astype(np.float64)
     assert filled.mean() == pytest.approx(np.nanmean(good), abs=0.5)
-    assert filled.std() == pytest.approx(np.nanstd(good, axis=1).mean(), rel=0.1)
+    assert filled.std() == pytest.approx(
+        np.nanstd(good, axis=1).mean(), rel=0.1
+    )
 
 
 def test_fill_noise_deterministic_and_thread_invariant(flagged):
@@ -203,7 +215,8 @@ def test_to_dtype_rounding_and_clipping():
         clean.to_dtype(x, np.uint8, nan_value=9), [[0, 2, 2, 0, 255, 9, 255]]
     )
     np.testing.assert_array_equal(
-        clean.to_dtype(np.array([[70000.0, 1.5]], np.float32), np.uint16), [[65535, 2]]
+        clean.to_dtype(np.array([[70000.0, 1.5]], np.float32), np.uint16),
+        [[65535, 2]],
     )
     with pytest.raises(TypeError):
         clean.to_dtype(x, np.int8)
@@ -218,7 +231,10 @@ def test_periodic_removes_broadband_tone():
     y, bins = clean.periodic(x, return_bins=True)
     assert 64 in bins and bins.size <= 3
     p = np.abs(np.fft.rfft(y.mean(axis=0) - y.mean())) ** 2
-    assert p[64] < 1e-6 * np.abs(np.fft.rfft(x.mean(axis=0) - x.mean()))[64] ** 2 + 1
+    assert (
+        p[64]
+        < 1e-6 * np.abs(np.fft.rfft(x.mean(axis=0) - x.mean()))[64] ** 2 + 1
+    )
     # Nothing periodic: data returned unchanged (new array).
     clean_x = make(64, 4096, seed=10).to_dtype(np.uint8)
     y2, b2 = clean.periodic(clean_x, return_bins=True)
@@ -235,7 +251,9 @@ def test_fourier_mad_removes_narrowband_tone():
     y, bad = clean.fourier_mad(x, return_mask=True)
     assert bad.shape == (256, 4096 // 2 + 1) and not bad[:, 0].any()
     assert bad[40, 128]
-    assert np.abs(np.fft.rfft(y[40]))[128] < 0.1 * np.abs(np.fft.rfft(x[40]))[128]
+    assert (
+        np.abs(np.fft.rfft(y[40]))[128] < 0.1 * np.abs(np.fft.rfft(x[40]))[128]
+    )
     assert bad.mean() < 0.01
     u = clean.fourier_mad(s.to_dtype(np.uint8))
     assert u.dtype == np.uint8

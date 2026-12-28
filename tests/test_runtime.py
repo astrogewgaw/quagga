@@ -41,7 +41,9 @@ def test_unknown_target_raises():
 
 def test_unsupported_target_raises():
     info = quagga.build_info()
-    missing = [t for t in info["simd_compiled"] if t not in info["simd_available"]]
+    missing = [
+        t for t in info["simd_compiled"] if t not in info["simd_available"]
+    ]
     if not missing:
         pytest.skip("CPU supports every compiled target")
     with pytest.raises(ValueError, match="not supported"):

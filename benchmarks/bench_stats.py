@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-
 from conftest import SIZES, make_block
+
 from quagga import clean, masks, stats
 
 SPOTLIGHT = ["spotlight-u8", "spotlight-f32"]
@@ -43,7 +43,10 @@ def test_numpy_median_baseline(benchmark, spot, axis):
 @pytest.mark.parametrize("window", [7, 101, 381, 1001])
 def test_running_median_time(benchmark, spot, window):
     benchmark.pedantic(
-        stats.running_median, args=(spot, window, "time"), rounds=3, iterations=1
+        stats.running_median,
+        args=(spot, window, "time"),
+        rounds=3,
+        iterations=1,
     )
 
 

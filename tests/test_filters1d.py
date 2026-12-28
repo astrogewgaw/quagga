@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-
-from quagga import stats
 from reference import numpy_ref as ref
 from synth import DynSpec
+
+from quagga import stats
 
 DTYPES = [np.uint8, np.uint16, np.float32]
 MODES = ["reflect", "mirror", "nearest", "constant", "wrap"]
@@ -90,7 +90,9 @@ def test_running_mean_masked_and_nan(axis):
     x = make((90, 70), np.float32, nan_frac=0.05)
     mask = np.random.default_rng(5).random(x.shape) < 0.3
     got = stats.running_mean(x, 5, axis, mask=mask)
-    assert_close(got, ref.running_mean(x, 5, axis, "reflect", mask=mask), 1e-5, 1e-5)
+    assert_close(
+        got, ref.running_mean(x, 5, axis, "reflect", mask=mask), 1e-5, 1e-5
+    )
 
 
 # --------------------------------------------------------------- correlate1d
@@ -103,7 +105,9 @@ def test_correlate1d(simd_target, dtype, axis, mode, nw):
     w = np.random.default_rng(nw).standard_normal(nw)
     got = stats.correlate1d(x, w, axis, mode=mode, cval=2.0)
     scale = np.abs(x.astype(np.float64)).max() * np.abs(w).sum()
-    assert_close(got, ref.correlate1d(x, w, axis, mode, 2.0), 1e-5, 1e-6 * scale)
+    assert_close(
+        got, ref.correlate1d(x, w, axis, mode, 2.0), 1e-5, 1e-6 * scale
+    )
 
 
 def test_correlate1d_thread_invariant():
@@ -132,7 +136,11 @@ def test_savgol_coeffs(window, polyorder, deriv):
 
 def test_savgol_preserves_polynomials():
     t = np.arange(200, dtype=np.float64)
-    poly = (0.01 * t**2 - 0.5 * t + 3)[:, None].repeat(3, axis=1).astype(np.float32)
+    poly = (
+        (0.01 * t**2 - 0.5 * t + 3)[:, None]
+        .repeat(3, axis=1)
+        .astype(np.float32)
+    )
     out = stats.savgol_filter(poly, 9, 2, axis=0, mode="nearest")
     assert_close(out[10:-10], poly[10:-10], 1e-5, 1e-3)
 
@@ -160,10 +168,19 @@ def test_running_median_uint16_histogram(axis, window, spread):
     else:
         x = (30000 + rng.integers(0, 40, size=(300, 37))).astype(np.uint16)
     mask = rng.random(x.shape) < 0.1
-    for mode, cval in [("reflect", 0.0), ("constant", 65535.0), ("constant", 0.5)]:
-        got = stats.running_median(x, window, axis, mode=mode, cval=cval, mask=mask)
+    for mode, cval in [
+        ("reflect", 0.0),
+        ("constant", 65535.0),
+        ("constant", 0.5),
+    ]:
+        got = stats.running_median(
+            x, window, axis, mode=mode, cval=cval, mask=mask
+        )
         assert_close(
-            got, ref.running_median(x, window, axis, mode, cval, mask=mask), 0, 0
+            got,
+            ref.running_median(x, window, axis, mode, cval, mask=mask),
+            0,
+            0,
         )
 
 
@@ -225,8 +242,10 @@ def test_masked_correlate1d_thread_invariant():
 def test_gaussian_filter_matches_seek(sizes, sigmas):
     x = make((60, 45), np.float32)
     mask = np.random.default_rng(0).random(x.shape) < 0.1
-    # The SEEK oracle is time-major (time first); quagga takes (nchans, nsamples).
-    got = stats.gaussian_filter(x.T, sigmas[::-1], size=sizes[::-1], mask=mask.T).T
+    # The SEEK oracle is time-major; quagga takes (nchans, nsamples).
+    got = stats.gaussian_filter(
+        x.T, sigmas[::-1], size=sizes[::-1], mask=mask.T
+    ).T
     expected = ref.seek_gaussian_filter(
         x, mask, sizes[0], sizes[1], sigmas[0], sigmas[1]
     )

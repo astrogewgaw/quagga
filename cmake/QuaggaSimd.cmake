@@ -1,6 +1,6 @@
 # Runtime SIMD dispatch with xsimd.
 #
-# Every kernel family has an instantiation file `src/cpp/kernels/<family>.inst.cpp`
+# Every kernel family has an instantiation file `src/quagga/<area>/<family>.inst.cpp`
 # that explicitly instantiates its kernels for the macro `QUAGGA_ARCH`.
 # `quagga_add_simd_kernels()` generates one translation unit per SIMD target,
 # each defining QUAGGA_ARCH and compiled with that target's flags. The list of

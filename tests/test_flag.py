@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-
-from quagga import _core, flag, stats
 from reference import numpy_ref as ref
 from synth import DynSpec, recall_precision
+
+from quagga import _core, flag, stats
 
 DTYPES = [np.uint8, np.uint16, np.float32]
 MAD = stats.MAD_TO_STD
@@ -39,7 +39,9 @@ DETECTORS = {
     ),
     "samples": lambda x, **k: flag.samples(x, **k),
     "samples_window": lambda x, **k: flag.samples(x, window=31, frame=500, **k),
-    "spectra": lambda x, **k: flag.spectra(x, chans_per_subband=64, window=5, **k),
+    "spectra": lambda x, **k: flag.spectra(
+        x, chans_per_subband=64, window=5, **k
+    ),
     "broadband": lambda x, **k: flag.broadband(x, window=101, **k),
     "patches": lambda x, **k: flag.patches(x, **k),
     "spectral_kurtosis": lambda x, **k: flag.spectral_kurtosis(x, 128, **k),
@@ -68,7 +70,9 @@ def test_detector_contract(rfi, name, dtype):
     det = DETECTORS[name]
     x = rfi.to_dtype(dtype)
     got = det(x)
-    assert got.shape == x.shape and got.dtype == np.bool_ and got.flags.writeable
+    assert (
+        got.shape == x.shape and got.dtype == np.bool_ and got.flags.writeable
+    )
     # Thread count does not matter.
     np.testing.assert_array_equal(got, det(x, nthreads=3))
     # Input flags are never returned; non-contiguous input is accepted.
@@ -119,7 +123,9 @@ def test_channels_matches_oracle(stat):
         "jarque_bera": np.sqrt(n / 6 * (skew**2 + kurt**2 / 4)),
     }[stat]
     expected = robust_z_flags(values, 3.0)
-    np.testing.assert_array_equal(got, np.repeat(expected[:, None], x.shape[1], axis=1))
+    np.testing.assert_array_equal(
+        got, np.repeat(expected[:, None], x.shape[1], axis=1)
+    )
 
 
 def test_channels_finds_bad_channels():
@@ -133,16 +139,24 @@ def test_channels_finds_bad_channels():
         assert got.sum() <= 6, stat
     # IQRM: one-sided, robust to a run of bad neighbours.
     s2 = spec(512, 2048, seed=4)
-    s2.data[100:130] = 100 + 1.5 * (s2.data[100:130] - 100)  # 30 noisy neighbours
-    got = flag.channels(s2.to_dtype(np.float32), "std", method="iqrm", detrend=None)[
-        :, 0
-    ]
+    s2.data[100:130] = 100 + 1.5 * (
+        s2.data[100:130] - 100
+    )  # 30 noisy neighbours
+    got = flag.channels(
+        s2.to_dtype(np.float32), "std", method="iqrm", detrend=None
+    )[:, 0]
     assert got[100:130].all() and got.sum() < 40
 
 
 def test_channels_iqrm_matches_oracle():
-    x = spec(400, 500, seed=5).narrowband([3, 77, 78], amplitude=3).to_dtype(np.float32)
-    got = flag.channels(x, "std", 3.0, method="iqrm", radius=40, detrend=None)[:, 0]
+    x = (
+        spec(400, 500, seed=5)
+        .narrowband([3, 77, 78], amplitude=3)
+        .to_dtype(np.float32)
+    )
+    got = flag.channels(x, "std", 3.0, method="iqrm", radius=40, detrend=None)[
+        :, 0
+    ]
     std = np.sqrt(ref.moments(x, None, 1)[2])
     np.testing.assert_array_equal(got, ref.iqrm_mask(std, 40, 3.0))
 
@@ -198,7 +212,11 @@ def test_samples_matches_oracle(side):
     med = np.median(xf, axis=1, keepdims=True)
     mad = np.median(np.abs(xf - med), axis=1, keepdims=True) * MAD
     d = xf - med
-    exp = {"both": np.abs(d) > 4 * mad, "high": d > 4 * mad, "low": d < -4 * mad}[side]
+    exp = {
+        "both": np.abs(d) > 4 * mad,
+        "high": d > 4 * mad,
+        "low": d < -4 * mad,
+    }[side]
     np.testing.assert_array_equal(got, exp)
     if side != "low":
         assert got[:25, [10, 20]].mean() > 0.9
@@ -252,7 +270,10 @@ def test_broadband_matches_oracle():
     z = x.astype(np.float64).mean(axis=0)
     expected = robust_z_flags(z, 4.0)
     np.testing.assert_array_equal(got[0], expected)
-    assert got[:, [100, 101, 3000]].all() and got.sum(axis=0).astype(bool).sum() <= 5
+    assert (
+        got[:, [100, 101, 3000]].all()
+        and got.sum(axis=0).astype(bool).sum() <= 5
+    )
     # consecutive=2 keeps only pairs.
     pair = flag.broadband(x, 4.0, consecutive=2)[0]
     assert pair[[100, 101]].all() and not pair[3000]
@@ -270,7 +291,9 @@ def test_patches():
     s = spec(64, 1000, seed=12).dropout([10, 500])
     x = s.to_dtype(np.uint8)
     got = flag.patches(x)
-    np.testing.assert_array_equal(np.flatnonzero(got[0]), [9, 10, 11, 499, 500, 501])
+    np.testing.assert_array_equal(
+        np.flatnonzero(got[0]), [9, 10, 11, 499, 500, 501]
+    )
     assert got.all(axis=0).sum() == 6
 
 
@@ -292,7 +315,9 @@ def test_spectral_kurtosis_values_and_rates():
         sk[0], (256 + 1) / 255 * (256 * s2 / s1**2 - 1), rtol=1e-6
     )
     assert abs(np.mean(sk) - 1) < 0.01
-    assert got.mean() < 0.02  # 3-sigma Gaussian approximation of a skewed distribution
+    assert (
+        got.mean() < 0.02
+    )  # 3-sigma Gaussian approximation of a skewed distribution
     # A continuous-wave tone (constant power) has SK < 1.
     x[5, 1024:2048] = 3.0 + 0.1 * x[5, 1024:2048]
     assert flag.spectral_kurtosis(x, 256)[5, 1024:2048].all()
@@ -321,17 +346,30 @@ def test_sumthreshold_core_matches_oracle():
         x, np.zeros(x.shape, bool), 3.0, (1, 2, 4, 8), 1.5, [1, 0], True, 0
     )
     m = np.zeros(x.shape, bool)
-    for w, chi in zip((1, 2, 4, 8), 3.0 / 1.5 ** np.log2([1, 2, 4, 8])):
+    for w, chi in zip(
+        (1, 2, 4, 8), 3.0 / 1.5 ** np.log2([1, 2, 4, 8]), strict=True
+    ):
         for ax in [1] if w == 1 else [1, 0]:
             m = ref.sumthreshold_pass(x, m, ax, w, chi, True)
     np.testing.assert_array_equal(got, m)
     # background=None, one iteration: thresholds from the residual's MAD.
     noise = np.median(np.abs(x - np.median(x))) * MAD
     got2 = flag.sumthreshold(
-        x, 3.0 / noise * noise, windows=(1, 2, 4, 8), background=None, iterations=1
+        x,
+        3.0 / noise * noise,
+        windows=(1, 2, 4, 8),
+        background=None,
+        iterations=1,
     )
     exp2 = flag._sumthreshold(
-        x, np.zeros(x.shape, bool), 3.0 * noise, (1, 2, 4, 8), 1.5, [1, 0], True, 0
+        x,
+        np.zeros(x.shape, bool),
+        3.0 * noise,
+        (1, 2, 4, 8),
+        1.5,
+        [1, 0],
+        True,
+        0,
     )
     np.testing.assert_array_equal(got2, exp2)
 

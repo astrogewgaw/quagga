@@ -1,13 +1,15 @@
 """Synthetic dynamic spectra with injected RFI and ground-truth masks.
 
 Data layout follows quagga's convention: shape ``(nchans, nsamples)``,
-C-contiguous, one row per channel. Every injector marks the pixels it touched in the
-ground-truth mask (``True`` = RFI), so tests can measure precision/recall.
+C-contiguous, one row per channel. Every injector marks the pixels it touched
+in the ground-truth mask (``True`` = RFI), so tests can measure precision and
+recall.
 
 Example
 -------
 >>> spec = DynSpec.noise(256, 1024, seed=1)  # 256 channels, 1024 samples
->>> spec.narrowband(chans=[10, 11]).impulse(samples=[100]).dropout(samples=[500])
+>>> spec.narrowband(chans=[10, 11]).impulse(samples=[100])
+>>> spec.dropout(samples=[500])
 >>> data = spec.to_dtype(np.uint8)
 """
 
@@ -89,8 +91,10 @@ class DynSpec:
         self.mask[rows, samples] = True
         return self
 
-    def dropout(self, samples: Sequence[int], *, value: float | None = None) -> DynSpec:
-        """Zero-variance time samples (all channels identical), e.g. packet loss."""
+    def dropout(
+        self, samples: Sequence[int], *, value: float | None = None
+    ) -> DynSpec:
+        """Time samples with all channels identical, e.g. packet loss."""
         samples = list(samples)
         self.data[:, samples] = self.mean if value is None else value
         self.mask[:, samples] = True
@@ -106,7 +110,9 @@ class DynSpec:
         samples: slice | None = None,
     ) -> DynSpec:
         """A tone whose channel drifts by ``drift`` channels per sample."""
-        rows = range(self.nsamples)[samples if samples is not None else slice(None)]
+        rows = range(self.nsamples)[
+            samples if samples is not None else slice(None)
+        ]
         for i, t in enumerate(rows):
             c0 = int(round(start_chan + drift * i))
             lo, hi = max(c0, 0), min(c0 + width, self.nchans)
@@ -155,13 +161,18 @@ class DynSpec:
         info = np.iinfo(dtype)
         center = flatten_to if flatten_to is not None else (info.max + 1) / 4
         scale = scale if scale is not None else center / 8 / self.std
-        out = center + (np.nan_to_num(self.data, nan=self.mean) - self.mean) * scale
+        out = (
+            center
+            + (np.nan_to_num(self.data, nan=self.mean) - self.mean) * scale
+        )
         return np.ascontiguousarray(
             np.clip(np.rint(out), info.min, info.max), dtype=dtype
         )
 
 
-def recall_precision(found: np.ndarray, truth: np.ndarray) -> tuple[float, float]:
+def recall_precision(
+    found: np.ndarray, truth: np.ndarray
+) -> tuple[float, float]:
     """Recall (fraction of true RFI flagged) and precision (fraction of flags
     that are true RFI). Shapes must match; empty denominators give 1.0."""
     found = np.asarray(found, dtype=bool)

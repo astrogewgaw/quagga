@@ -28,10 +28,10 @@ _SEED_MASK = 0xFFFFFFFFFFFFFFFF
 
 
 def as_dynspec(data, *, name: str = "data") -> np.ndarray:
-    """Return a C-contiguous 2-D ``(nchans, nsamples)`` array in a kernel dtype.
+    """Returns a C-contiguous (nchans, nsamples) array in a kernel dtype.
 
-    ``uint8``, ``uint16`` and ``float32`` pass through (copied only if not
-    C-contiguous); any other numeric dtype is converted to ``float32``.
+    uint8, uint16 and float32 pass through (copied only if not C-contiguous);
+    any other numeric dtype is converted to float32.
     """
     arr = np.asarray(data)
     if arr.ndim != 2:
@@ -45,9 +45,13 @@ def as_dynspec(data, *, name: str = "data") -> np.ndarray:
     return np.ascontiguousarray(arr)
 
 
-def as_float(data, *, name: str = "data", allow_double: bool = False) -> np.ndarray:
-    """C-contiguous 2-D float32 (or float64 if ``allow_double`` and the input
-    is float64)."""
+def as_float(
+    data, *, name: str = "data", allow_double: bool = False
+) -> np.ndarray:
+    """Returns a C-contiguous 2-D float32 array.
+
+    With allow_double, float64 input stays float64.
+    """
     arr = np.asarray(data)
     if arr.ndim != 2:
         raise ValueError(
@@ -58,8 +62,10 @@ def as_float(data, *, name: str = "data", allow_double: bool = False) -> np.ndar
 
 
 def as_writable_dynspec(data, *, name: str = "data") -> np.ndarray:
-    """The caller's array itself, checked for in-place use (no conversion or
-    copy is allowed)."""
+    """Returns the caller's array itself, checked for in-place use.
+
+    No conversion or copy is allowed.
+    """
     if not isinstance(data, np.ndarray):
         raise TypeError(f"{name} must be a numpy array for in-place operation")
     if data.ndim != 2:
@@ -68,7 +74,8 @@ def as_writable_dynspec(data, *, name: str = "data") -> np.ndarray:
         )
     if data.dtype not in KERNEL_DTYPES:
         raise TypeError(
-            f"in-place operation needs dtype uint8, uint16 or float32; got {data.dtype}"
+            "in-place operation needs dtype uint8, uint16 or float32; "
+            f"got {data.dtype}"
         )
     if not data.flags.c_contiguous:
         raise ValueError(f"in-place operation needs a C-contiguous {name}")
@@ -77,11 +84,14 @@ def as_writable_dynspec(data, *, name: str = "data") -> np.ndarray:
     return data
 
 
-def as_mask(mask, shape: tuple[int, ...], *, name: str = "mask") -> np.ndarray | None:
-    """``None`` or a C-contiguous bool array of ``shape`` (True = flagged).
+def as_mask(
+    mask, shape: tuple[int, ...], *, name: str = "mask"
+) -> np.ndarray | None:
+    """Returns None or a C-contiguous bool array of the given shape.
 
-    For 2-D ``shape`` a mask of shape ``(nchans,)`` / ``(nchans, 1)`` (per
-    channel) or ``(1, nsamples)`` (per sample) is broadcast."""
+    For a 2-D shape, a mask of shape (nchans,) or (nchans, 1) (per channel) or
+    (1, nsamples) (per sample) is broadcast.
+    """
     if mask is None:
         return None
     m = np.asarray(mask, dtype=np.bool_)
@@ -93,15 +103,18 @@ def as_mask(mask, shape: tuple[int, ...], *, name: str = "mask") -> np.ndarray |
             m = np.broadcast_to(m, shape)
         except ValueError:
             raise ValueError(
-                f"{name} shape {np.shape(mask)} does not match data shape {shape}"
+                f"{name} shape {np.shape(mask)} does not match "
+                f"data shape {shape}"
             ) from None
     return np.ascontiguousarray(m)
 
 
 def norm_axis(axis) -> int:
-    """Map an axis of 2-D ``(nchans, nsamples)`` data to 0 (across channels)
-    or 1 (along time). Accepts numpy-style ints and the names ``"freq"`` /
-    ``"time"``."""
+    """Maps an axis of (nchans, nsamples) data to 0 or 1.
+
+    0 is across channels and 1 along time. Accepts NumPy-style ints and names
+    such as "freq" and "time".
+    """
     if isinstance(axis, str):
         try:
             return _AXIS_NAMES[axis.lower()]
@@ -113,11 +126,13 @@ def norm_axis(axis) -> int:
         return 0
     if axis in (1, -1):
         return 1
-    raise ValueError(f"axis must be 'freq', 'time', 0 or 1 for 2-D data; got {axis!r}")
+    raise ValueError(
+        f"axis must be 'freq', 'time', 0 or 1 for 2-D data; got {axis!r}"
+    )
 
 
 def norm_threads(nthreads: int | None) -> int:
-    """``None`` -> 0 (OpenMP default); otherwise a positive int."""
+    """Maps None to 0 (the OpenMP default); else requires a positive int."""
     if nthreads is None:
         return 0
     n = int(nthreads)
@@ -127,12 +142,14 @@ def norm_threads(nthreads: int | None) -> int:
 
 
 def norm_mode(mode: str) -> str:
+    """Checks an edge mode."""
     if mode not in EDGE_MODES:
         raise ValueError(f"mode must be one of {EDGE_MODES}; got {mode!r}")
     return mode
 
 
 def norm_window(window: int, *, name: str = "window") -> int:
+    """Checks a window length or another positive count."""
     w = int(window)
     if w != window or w < 1:
         raise ValueError(f"{name} must be a positive integer; got {window}")
@@ -140,6 +157,7 @@ def norm_window(window: int, *, name: str = "window") -> int:
 
 
 def norm_seed(seed: int) -> int:
+    """Checks a random seed and reduces it to 64 bits."""
     s = int(seed)
     if s < 0:
         raise ValueError("seed must be non-negative")
@@ -147,14 +165,17 @@ def norm_seed(seed: int) -> int:
 
 
 def norm_side(side: str) -> str:
+    """Checks the side on which outliers are flagged."""
     if side not in ("both", "high", "low"):
         raise ValueError(f"side must be 'both', 'high' or 'low'; got {side!r}")
     return side
 
 
 def out_dtype(x: np.ndarray, dtype) -> np.dtype:
-    """Output dtype of a cleaning step: the input dtype by default, else one
-    of the kernel dtypes."""
+    """Returns the output dtype of a cleaning step.
+
+    This is the input dtype by default, else one of the kernel dtypes.
+    """
     if dtype is None:
         return x.dtype
     dt = np.dtype(dtype)

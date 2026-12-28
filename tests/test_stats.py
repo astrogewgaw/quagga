@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-
 from conftest import ODD_SHAPES
-from quagga import stats
 from reference import numpy_ref as ref
 from synth import DynSpec
+
+from quagga import stats
 
 DTYPES = [np.uint8, np.uint16, np.float32]
 
@@ -65,7 +65,9 @@ def test_moments_odd_shapes(shape):
 
 def test_moments_large_offset_is_stable():
     # Pivoting keeps precision when the mean dwarfs the spread.
-    x = (1e6 + np.random.default_rng(0).standard_normal((8, 5000))).astype(np.float32)
+    x = (1e6 + np.random.default_rng(0).standard_normal((8, 5000))).astype(
+        np.float32
+    )
     got = stats.moments(x)
     assert_close(got.var, x.astype(np.float64).var(axis=1), 1e-6, 0)
 
@@ -100,7 +102,7 @@ def test_moments_thread_invariant(axis):
     x = make((5000, 700), np.float32, nan_frac=0.01)
     a = stats.moments(x, axis, nthreads=1)
     b = stats.moments(x, axis, nthreads=7)
-    for fa, fb in zip(a, b):
+    for fa, fb in zip(a, b, strict=True):
         np.testing.assert_array_equal(fa, fb)
 
 
@@ -137,7 +139,9 @@ def test_quantile_scalar_and_validation():
 def test_mad_and_iqr(axis):
     x = make((400, 37), np.float32, nan_frac=0.01)
     mask = random_mask(x.shape)
-    got, center = stats.mad(x, axis, mask=mask, scale="normal", return_median=True)
+    got, center = stats.mad(
+        x, axis, mask=mask, scale="normal", return_median=True
+    )
     assert_close(got, ref.mad(x, mask, axis, stats.MAD_TO_STD), 1e-12, 1e-12)
     assert_close(center, ref.quantiles(x, mask, axis, [0.5])[0])
     q = ref.quantiles(x, mask, axis, [0.25, 0.75])
@@ -168,7 +172,9 @@ def test_decimate(dtype, axis, remainder, op):
     f = 4
     xf = x.astype(np.float64)
     n = x.shape[axis]
-    blocks = [np.take(xf, range(s, min(s + f, n)), axis=axis) for s in range(0, n, f)]
+    blocks = [
+        np.take(xf, range(s, min(s + f, n)), axis=axis) for s in range(0, n, f)
+    ]
     if remainder == "drop":
         blocks = [b for b in blocks if b.shape[axis] == f]
     red = [getattr(b, op)(axis=axis) for b in blocks]

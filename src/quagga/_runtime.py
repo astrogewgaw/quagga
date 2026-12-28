@@ -8,15 +8,13 @@ from . import _core
 
 
 def build_info() -> dict[str, Any]:
-    """Describe how this copy of quagga was built and what it will use.
+    """Describes how this copy of quagga was built and what it will use.
 
-    Returns
-    -------
-    dict
-        ``version``, ``compiler``, ``openmp`` (bool), ``openmp_version``,
-        ``max_threads``, ``simd_compiled`` (targets in this build, best
-        first), ``simd_available`` (those the CPU supports) and
-        ``simd_active`` (the one in use).
+    Returns:
+        A dict with the keys version, compiler, openmp (a bool), openmp_version,
+        max_threads, simd_compiled (the SIMD targets in this build, best first),
+        simd_available (those the CPU supports) and simd_active (the one in
+        use).
     """
     return {
         "version": _core.version(),
@@ -31,23 +29,20 @@ def build_info() -> dict[str, Any]:
 
 
 def get_simd_target() -> str:
-    """Name of the SIMD target currently used by all kernels."""
+    """Returns the name of the SIMD target that all kernels currently use."""
     return _core.simd_active_target()
 
 
 def set_simd_target(name: str) -> None:
-    """Force the SIMD target used by all kernels.
+    """Forces the SIMD target that all kernels use.
 
-    Parameters
-    ----------
-    name : str
-        One of :func:`build_info` ``["simd_available"]`` (e.g. ``"avx2"``,
-        ``"sse2"``), or ``"auto"`` to pick the best one for this CPU. The
-        environment variable ``QUAGGA_SIMD`` sets this at import time.
+    The environment variable ``QUAGGA_SIMD`` does the same at import time.
 
-    Raises
-    ------
-    ValueError
-        If the target is unknown or not supported by this CPU.
+    Args:
+        name: One of ``build_info()["simd_available"]``, such as "avx2" or
+            "sse2", or "auto" for the best one for this CPU.
+
+    Raises:
+        ValueError: If the target is unknown or this CPU does not support it.
     """
     _core.simd_set_target(name)

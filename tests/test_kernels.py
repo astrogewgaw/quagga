@@ -6,10 +6,10 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-
-from quagga import _core
 from reference import numpy_ref as ref
 from synth import DynSpec
+
+from quagga import _core
 
 DTYPES = [np.uint8, np.uint16, np.float32]
 
@@ -40,7 +40,9 @@ def test_affine(dtype, out, keep):
         rng.normal(0, 3, nc),
     )
     mask = rng.random(x.shape) < 0.1
-    got = _core.affine(x, mask, f32(a), f32(b), f32(c), f32(r), keep, 7.0, out, 0)
+    got = _core.affine(
+        x, mask, f32(a), f32(b), f32(c), f32(r), keep, 7.0, out, 0
+    )
     y = f32(a)[:, None] * x.astype(np.float32) + (
         f32(b)[:, None] * f32(r)[None] + f32(c)[:, None]
     )
@@ -61,7 +63,8 @@ def test_affine(dtype, out, keep):
 def test_affine_defaults_and_inplace():
     x = make((33, 40), np.float32)
     np.testing.assert_array_equal(
-        _core.affine(x, None, None, None, None, None, False, 0.0, "float32", 0), x
+        _core.affine(x, None, None, None, None, None, False, 0.0, "float32", 0),
+        x,
     )
     y = x.copy()
     c = f32(np.arange(33))
@@ -119,7 +122,9 @@ def test_fill_masked_per_channel_stats(dtype, method):
             pytest.warns(RuntimeWarning),
         ):  # channel 7: all NaN
             stat = (
-                np.nanmean(xf, axis=1) if method == "mean" else np.nanmedian(xf, axis=1)
+                np.nanmean(xf, axis=1)
+                if method == "mean"
+                else np.nanmedian(xf, axis=1)
             )
         stat[7] = np.median(np.delete(stat, 7))
         full = np.broadcast_to(stat[:, None], x.shape)
