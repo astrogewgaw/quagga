@@ -1,3 +1,5 @@
+// Copyright 2026 The quagga Authors
+//
 // SIMD abstraction (xsimd) and runtime dispatch.
 //
 // How kernels are written
@@ -6,12 +8,12 @@
 // architecture tag and defined *out of class* (in-class definitions are
 // implicitly inline and defeat `extern template`):
 //
-//     struct my_kernel {
-//         template <class Arch>
-//         void operator()(Arch, const float* x, index_t n) const;
+//     struct MyKernel {
+//         template <typename Arch>
+//         void operator()(Arch, const float* x, Index n) const;
 //     };
-//     template <class Arch>
-//     void my_kernel::operator()(Arch, const float* x, index_t n) const { ... }
+//     template <typename Arch>
+//     void MyKernel::operator()(Arch, const float* x, Index n) const { ... }
 //
 // The header then declares, via a family macro, one `extern template` per
 // compiled target (QUAGGA_FOR_EACH_ARCH), and the family's
@@ -26,7 +28,9 @@
 //    arbitrary copy -> illegal-instruction crashes on older CPUs.
 //  * Public (dispatching) wrappers go inside `#ifndef QUAGGA_ARCH` so that
 //    they are never compiled with target-specific flags.
-#pragma once
+
+#ifndef QUAGGA_BASE_SIMD_HPP_
+#define QUAGGA_BASE_SIMD_HPP_
 
 #include <cstddef>
 #include <type_traits>
@@ -39,37 +43,43 @@
 
 namespace quagga::simd {
 
-  using arch_list = xsimd::arch_list<QUAGGA_ARCH_LIST>;
+using ArchList = xsimd::arch_list<QUAGGA_ARCH_LIST>;
 
-  template <class L> struct arch_count;
-  template <class... A> struct arch_count<xsimd::arch_list<A...>>
-      : std::integral_constant<std::size_t, sizeof...(A)> {};
+template <typename L>
+struct ArchCount;
+template <typename... A>
+struct ArchCount<xsimd::arch_list<A...>>
+    : std::integral_constant<std::size_t, sizeof...(A)> {};
 
-  // Number of compiled SIMD targets.
-  inline constexpr std::size_t n_targets = arch_count<arch_list>::value;
+// Number of compiled SIMD targets.
+inline constexpr std::size_t kNumTargets = ArchCount<ArchList>::value;
 
-  namespace detail {
+namespace internal {
 
-    template <class F, class Arch, class... Rest, class... Args>
-    decltype(auto) call_at(int idx, xsimd::arch_list<Arch, Rest...>, F&& f, Args&&... args) {
-      if constexpr (sizeof...(Rest) == 0) {
-        (void)idx;
-        return std::forward<F>(f)(Arch{}, std::forward<Args>(args)...);
-      } else {
-        if (idx == 0) {
-          return std::forward<F>(f)(Arch{}, std::forward<Args>(args)...);
-        }
-        return call_at(idx - 1, xsimd::arch_list<Rest...>{}, std::forward<F>(f),
-                       std::forward<Args>(args)...);
-      }
+template <typename F, typename Arch, typename... Rest, typename... Args>
+decltype(auto) CallAt(int idx, xsimd::arch_list<Arch, Rest...>, F&& f,
+                      Args&&... args) {
+  if constexpr (sizeof...(Rest) == 0) {
+    (void)idx;
+    return std::forward<F>(f)(Arch{}, std::forward<Args>(args)...);
+  } else {
+    if (idx == 0) {
+      return std::forward<F>(f)(Arch{}, std::forward<Args>(args)...);
     }
-
-  }  // namespace detail
-
-  // Call `f(Arch{}, args...)` for the active SIMD target.
-  template <class F, class... Args> decltype(auto) dispatch(F&& f, Args&&... args) {
-    return detail::call_at(active_index(), arch_list{}, std::forward<F>(f),
-                           std::forward<Args>(args)...);
+    return CallAt(idx - 1, xsimd::arch_list<Rest...>{}, std::forward<F>(f),
+                  std::forward<Args>(args)...);
   }
+}
+
+}  // namespace internal
+
+// Call `f(Arch{}, args...)` for the active SIMD target.
+template <typename F, typename... Args>
+decltype(auto) Dispatch(F&& f, Args&&... args) {
+  return internal::CallAt(ActiveIndex(), ArchList{}, std::forward<F>(f),
+                          std::forward<Args>(args)...);
+}
 
 }  // namespace quagga::simd
+
+#endif  // QUAGGA_BASE_SIMD_HPP_

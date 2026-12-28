@@ -1,21 +1,25 @@
+// Copyright 2026 The quagga Authors
+//
 // OpenMP helpers that compile away when OpenMP is disabled.
-#pragma once
+
+#ifndef QUAGGA_BASE_PARALLEL_HPP_
+#define QUAGGA_BASE_PARALLEL_HPP_
 
 #include "quagga/base/config.hpp"
 
 #if defined(_OPENMP)
-#  include <omp.h>
+#include <omp.h>
 #endif
 
 // QUAGGA_OMP(parallel num_threads(nt)) -> #pragma omp parallel num_threads(nt)
 #if defined(_OPENMP)
-#  if defined(_MSC_VER) && !defined(__clang__)
-#    define QUAGGA_OMP(...) __pragma(omp __VA_ARGS__)
-#  else
-#    define QUAGGA_OMP(...) _Pragma(QUAGGA_STRINGIFY(omp __VA_ARGS__))
-#  endif
+#if defined(_MSC_VER) && !defined(__clang__)
+#define QUAGGA_OMP(...) __pragma(omp __VA_ARGS__)
 #else
-#  define QUAGGA_OMP(...)
+#define QUAGGA_OMP(...) _Pragma(QUAGGA_STRINGIFY(omp __VA_ARGS__))
+#endif
+#else
+#define QUAGGA_OMP(...)
 #endif
 
 // Loop constructs get their own macros: clang-format mis-parses a `for`
@@ -27,12 +31,14 @@
 
 namespace quagga {
 
-  inline int thread_id() noexcept {
+inline int ThreadId() noexcept {
 #if defined(_OPENMP)
-    return omp_get_thread_num();
+  return omp_get_thread_num();
 #else
-    return 0;
+  return 0;
 #endif
-  }
+}
 
 }  // namespace quagga
+
+#endif  // QUAGGA_BASE_PARALLEL_HPP_

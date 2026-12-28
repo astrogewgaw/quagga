@@ -1,14 +1,18 @@
+// Copyright 2026 The quagga Authors
+//
 // Basic portability macros and types shared by all quagga headers.
-#pragma once
+
+#ifndef QUAGGA_BASE_CONFIG_HPP_
+#define QUAGGA_BASE_CONFIG_HPP_
 
 #include <cstddef>
 
 #if defined(_MSC_VER) && !defined(__clang__)
-#  define QUAGGA_RESTRICT __restrict
-#  define QUAGGA_ALWAYS_INLINE __forceinline
+#define QUAGGA_RESTRICT __restrict
+#define QUAGGA_ALWAYS_INLINE __forceinline
 #else
-#  define QUAGGA_RESTRICT __restrict__
-#  define QUAGGA_ALWAYS_INLINE inline __attribute__((always_inline))
+#define QUAGGA_RESTRICT __restrict__
+#define QUAGGA_ALWAYS_INLINE inline __attribute__((always_inline))
 #endif
 
 #define QUAGGA_STRINGIFY_(x) #x
@@ -17,15 +21,17 @@
 // `#pragma omp simd ...` vectorisation hint (works with -fopenmp or
 // -fopenmp-simd; ignored by MSVC, whose OpenMP has no simd construct).
 #if defined(_MSC_VER) && !defined(__clang__)
-#  define QUAGGA_SIMD(...)
+#define QUAGGA_SIMD(...)
 #else
-#  define QUAGGA_SIMD(...) _Pragma(QUAGGA_STRINGIFY(omp simd __VA_ARGS__))
+#define QUAGGA_SIMD(...) _Pragma(QUAGGA_STRINGIFY(omp simd __VA_ARGS__))
 #endif
 
 namespace quagga {
 
-  // Signed index type: OpenMP (and MSVC's OpenMP in particular) wants signed
-  // loop variables, and signed arithmetic vectorises at least as well.
-  using index_t = std::ptrdiff_t;
+// Signed index type: OpenMP (and MSVC's OpenMP in particular) wants signed
+// loop variables, and signed arithmetic vectorises at least as well.
+using Index = std::ptrdiff_t;
 
 }  // namespace quagga
+
+#endif  // QUAGGA_BASE_CONFIG_HPP_

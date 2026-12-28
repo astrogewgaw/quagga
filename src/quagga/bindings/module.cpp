@@ -1,13 +1,21 @@
-#include "quagga/bindings/convert.hpp"
+// Copyright 2026 The quagga Authors
+//
+// The quagga._core extension module, wrapped by the Python modules in
+// src/quagga.
+
+#include <nanobind/nanobind.h>
+
+#include "quagga/bindings/bindings.hpp"
 
 NB_MODULE(_core, m) {
-  m.doc() = "quagga C++ core (nanobind extension). Use the `quagga` package API.";
-  quagga::bindings::bind_runtime(m);
-  quagga::bindings::bind_stats(m);
-  quagga::bindings::bind_filters1d(m);
-  quagga::bindings::bind_masks(m);
-  quagga::bindings::bind_filters(m);
-  quagga::bindings::bind_sumthreshold(m);
-  quagga::bindings::bind_fft(m);
-  quagga::bindings::bind_fitters(m);
+  m.doc() =
+      "quagga C++ core (nanobind extension). Use the `quagga` package API.";
+  quagga::bindings::BindRuntime(m);
+  quagga::bindings::BindStats(m);
+  quagga::bindings::BindFilters1d(m);
+  quagga::bindings::BindMasks(m);
+  quagga::bindings::BindFilters(m);
+  quagga::bindings::BindSumthreshold(m);
+  quagga::bindings::BindFft(m);
+  quagga::bindings::BindFitters(m);
 }

@@ -90,7 +90,19 @@ endif()
 # --------------------------------------------------------------------------
 # Kernel library: runtime support + one TU per SIMD arch
 # --------------------------------------------------------------------------
-add_library(quagga_kernels STATIC src/quagga/base/runtime.cpp)
+add_library(quagga_kernels STATIC
+  src/quagga/base/edges.cpp
+  src/quagga/base/runtime.cpp
+  src/quagga/filters/arpls.cpp
+  src/quagga/filters/iqrm.cpp
+  src/quagga/filters/mad.cpp
+  src/quagga/filters/mask.cpp
+  src/quagga/filters/replace.cpp
+  src/quagga/filters/sir.cpp
+  src/quagga/statistics/running_median.cpp
+  src/quagga/statistics/savgol.cpp
+  src/quagga/statistics/select.cpp
+)
 target_include_directories(quagga_kernels PUBLIC src)
 target_link_libraries(quagga_kernels PUBLIC quagga_flags quagga::xsimd quagga::pocketfft)
 target_compile_definitions(quagga_kernels PUBLIC

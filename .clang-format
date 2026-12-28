@@ -1,0 +1,6 @@
+---
+Language: Cpp
+BasedOnStyle: Google
+# Macros that expand to a pragma: they are statements without a semicolon.
+StatementMacros: [QUAGGA_OMP, QUAGGA_OMP_FOR, QUAGGA_OMP_PARALLEL_FOR, QUAGGA_SIMD]
+...

@@ -1,6 +1,5 @@
 /build
 .clangd
-.clang-format
 .cmake-format
 
 dist
