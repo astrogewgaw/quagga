@@ -64,6 +64,33 @@ QUAGGA_OPENMP = "ON"
 QUAGGA_SIMD_DISPATCH = "ON"
 QUAGGA_NATIVE = "OFF"
 
+[tool.interrogate]
+verbose = 0
+color = true
+quiet = false
+fail-under = 85
+badge-format = "svg"
+whitelist-regex = []
+ignore-magic = true
+ignore-module = false
+ignore-private = false
+ignore-setters = false
+ignore-init-method = true
+omit-covered-files = false
+ignore-init-module = false
+ignore-semiprivate = false
+ignore-nested-classes = true
+badge-style = "for-the-badge"
+ignore-nested-functions = true
+ignore-property-decorators = false
+generate-badge = "assets/interrogate.svg"
+exclude = [
+  "docs",
+  "tests",
+  "build",
+  "assets",
+]
+
 [tool.ruff]
 line-length = 80
 target-version = "py310"
