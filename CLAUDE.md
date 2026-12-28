@@ -38,6 +38,8 @@ just test        # pytest -vv tests
 just bench       # pytest-benchmark suite in benchmarks/
 just stubs       # regenerate src/quagga/_core.pyi (run after changing bindings)
 just check-simd  # ODR guard: per-arch objects may only export arch-tagged symbols
+just lint        # clang-format, cpplint, clang-tidy, ruff (also run in CI)
+just fmt         # format C++ and Python in place
 just clean
 ```
 
@@ -50,7 +52,7 @@ First-time dev setup (build deps must be in the env because of
 `--no-build-isolation`):
 
 ```sh
-pip install nanobind "scikit-build-core[pyproject]" numpy pytest scipy pytest-benchmark
+pip install nanobind "scikit-build-core[pyproject]" setuptools-scm numpy pytest scipy pytest-benchmark
 just install
 ```
 
@@ -64,19 +66,16 @@ CMakeLists.txt            # targets: quagga_kernels (static), _core (extension)
 cmake/
   QuaggaDependencies.cmake  # FetchContent xsimd + pocketfft (pinned URL + SHA256)
   QuaggaSimd.cmake          # SIMD target table, quagga_add_simd_kernels()
-src/
-  cpp/
-    include/quagga/       # header-only C++ kernels (no Python, no nanobind)
-      core/               # config, View2D, runtime API, simd dispatch, ...
-      stats/              # moments, selection/median, MAD, IQR, running medians
-      filters/            # one header per algorithm family
-    kernels/<family>.inst.cpp  # explicit instantiations for QUAGGA_ARCH
-    runtime/runtime.cpp   # SIMD target selection, threading queries (baseline flags)
-    bindings/             # nanobind glue only: module.cpp + bind_<family>.cpp
-  quagga/                 # Python package: thin wrappers, docstrings, validation
-    _validate.py          # array/axis/mode/nthreads checks + dtype conversion
-    flag.py, clean.py, masks.py, bandpass.py, stats.py, pipeline.py  # public API
-    _core.pyi             # generated stubs (`just stubs`), committed
+src/quagga/               # Python package and C++ sources side by side (as in priwo)
+  base/                   # config, View2D, runtime API, simd dispatch, edges, rng
+  statistics/             # moments, selection/median, running filters, savgol
+  filters/                # one .hpp (+ .cpp) per algorithm family
+  fft/rfft.hpp            # pocketfft; baseline-only
+  bindings/               # nanobind glue only: module.cpp, bindings.hpp, convert.hpp
+  <area>/<family>.inst.cpp  # explicit instantiations for QUAGGA_ARCH
+  _validate.py            # array/axis/mode/nthreads checks + dtype conversion
+  flag.py, clean.py, masks.py, bandpass.py, stats.py, pipeline.py  # public API
+  _core.pyi               # generated stubs (`just stubs`), committed
 tests/                    # pytest; synth.py = synthetic RFI generator + truth masks
   reference/numpy_ref.py  # NumPy oracles (CI); test_reference_*.py = scipy/jess (local)
 benchmarks/               # pytest-benchmark (bench_*.py), standard block sizes
@@ -84,8 +83,8 @@ tools/                    # dev scripts (check_simd_symbols.py)
 
 Python modules (Phase 7 API): flag (detectors), clean (transforms), masks,
 bandpass (fitters), stats (primitives + FFTs), pipeline (Pipeline/step).
-docs/ = Sphinx (`just docs`). C++ beyond Phase 1: core/transform.hpp, filters/{baseline,mad,iqrm,
-sumthreshold,arpls}.hpp, fft/rfft.hpp (pocketfft; baseline-only).
+docs/ = Sphinx (`just docs`). The C++ folder is `statistics/`, not `stats/`,
+because `stats.py` is next to it. Wheels exclude *.cpp and *.hpp.
 ```
 
 Generated at configure time (in the build dir): `quagga/simd_targets.hpp`
@@ -94,20 +93,20 @@ Generated at configure time (in the build dir): `quagga/simd_targets.hpp`
 
 ### Adding a kernel family
 
-1. Header `include/quagga/<area>/<family>.hpp`: functor(s) with call operator
+1. Header `src/quagga/<area>/<family>.hpp`: functor(s) with call operator
    templated on `Arch`, **defined out of class**; a macro
    `QUAGGA_<FAMILY>_KERNELS(EXTERN, A)` listing every instantiation; expand it
    with `extern` over `QUAGGA_FOR_EACH_ARCH`; public dispatching wrappers inside
-   `#ifndef QUAGGA_ARCH`. See `stats/reduce.hpp`.
-2. `kernels/<family>.inst.cpp`: `QUAGGA_<FAMILY>_KERNELS(, QUAGGA_ARCH)`.
+   `#ifndef QUAGGA_ARCH`. See `statistics/reduce.hpp`.
+2. `src/quagga/<area>/<family>.inst.cpp`: `QUAGGA_<FAMILY>_KERNELS(, QUAGGA_ARCH)`.
 3. Add it to `quagga_add_simd_kernels(...)` in `CMakeLists.txt`.
-4. Bind in `bindings/bind_<family>.cpp`, wrap in `src/quagga/`, `just stubs`.
+4. Bind in `bindings/<family>.cpp` (declare it in `bindings.hpp`), wrap in `src/quagga/`, `just stubs`.
 
-Baseline-only code (STL sort/selection, e.g. `stats/select.hpp`,
-`stats/running_median.hpp`, `core/replace.hpp`) `#error`s if included with
-`QUAGGA_ARCH` defined. Shared building blocks: `core/edges.hpp` (edge modes),
-`core/parallel.hpp` (`QUAGGA_OMP(...)`; use `QUAGGA_OMP_PARALLEL_FOR(...)` / `QUAGGA_OMP_FOR(...)` for loops — clang-format mis-parses `for` inside macro args), `QUAGGA_SIMD(...)` in `config.hpp`,
-`core/aligned.hpp`, `core/rng.hpp`. For determinism, split parallel work on
+Baseline-only code (STL sort/selection, e.g. `statistics/select.hpp`,
+`statistics/running_median.hpp`, `filters/replace.hpp`) `#error`s if included with
+`QUAGGA_ARCH` defined. Shared building blocks: `base/edges.hpp` (edge modes),
+`base/parallel.hpp` (`QUAGGA_OMP(...)`; use `QUAGGA_OMP_PARALLEL_FOR(...)` / `QUAGGA_OMP_FOR(...)` for loops — clang-format mis-parses `for` inside macro args), `QUAGGA_SIMD(...)` in `config.hpp`,
+`base/aligned.hpp`, `base/rng.hpp`. For determinism, split parallel work on
 fixed block/tile sizes (never on thread count) and combine partials in order.
 
 ## Conventions
@@ -136,16 +135,19 @@ fixed block/tile sizes (never on thread count) and combine partials in order.
   (`quagga.clean`) return data in the input dtype unless `dtype=` is given.
   Detection and replacement stay separate; `quagga.Pipeline` composes them.
 - Replacement policies (mean, median, Gaussian noise with channel stats, zero)
-  are shared code in `core/`, not reimplemented per filter.
+  are shared code in `filters/replace.hpp`, not reimplemented per filter.
 - Integer outputs are clipped and rounded back to the input dtype only at the
   very end (`to_dtype` semantics from jess).
 
 ### C++
 
-- Format with the repo-root `.clang-format` (gitignored; Google-based,
-  2-space indent, indented namespace bodies, 100 columns). Check every
-  changed file with clang-format 23 (`--dry-run --Werror`) before committing.
-- C++17, header-only kernels in `src/cpp/include/quagga/`, namespace `quagga`.
+- Follow the Google C++ Style Guide, as priwo does (`.clang-format`,
+  `.clang-tidy`, `CPPLINT.cfg`; run `just lint`): 80 columns, `CamelCase`
+  functions and types, `kConstants`, `member_`, include guards
+  `QUAGGA_<PATH>_HPP_`, the copyright header, helpers in namespace `internal`.
+  Deviations: exceptions are used, and the standard is C++17.
+- Templates (kernels) live in `.hpp`; everything else is declared in the `.hpp`
+  and defined in a `.cpp` listed in `quagga_kernels`. Namespace `quagga`.
   Kernels take raw pointers + sizes/strides (or a tiny `View2D<T>` struct), never
   nanobind types, so they can be unit-tested and benchmarked without Python.
 - Templates on the element type; dispatch from dtype once, at the binding layer.
@@ -212,7 +214,7 @@ fixed block/tile sizes (never on thread count) and combine partials in order.
 
 ### Bindings (nanobind)
 
-- Bindings live only in `src/cpp/bindings/`. Use the `CArray1D/CArray2D<T>`
+- Bindings live only in `src/quagga/bindings/`. Use the `CArray1D/CArray2D<T>`
   aliases (`nb::ndarray<T, nb::ndim<N>, nb::c_contig, nb::device::cpu>`) with
   `nb::arg(...).noconvert()` — bindings never copy/convert silently; the
   Python wrapper decides. For in-place routines require writable arrays.
@@ -220,8 +222,11 @@ fixed block/tile sizes (never on thread count) and combine partials in order.
 - Return new arrays with `nb::ndarray<nb::numpy, ...>` owning a capsule — no
   copies on the way out.
 - Python wrappers in `src/quagga/` handle: `np.ascontiguousarray`, dtype
-  checks, default parameters, docstrings (NumPy style), and composing kernels
+  checks, default parameters, docstrings (Google style), and composing kernels
   into pipelines. Keep heavy logic out of Python.
+- Python follows the Google Python Style Guide through Ruff (80 columns; rules in
+  `pyproject.toml`): docstrings have `Args:`, `Returns:` and `Raises:`.
+- The version comes from git tags (setuptools-scm); never write it by hand.
 - Keep `_core.pyi` regenerated with `just stubs` and commit it.
 
 ### Testing
